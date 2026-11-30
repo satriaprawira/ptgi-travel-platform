@@ -92,26 +92,24 @@ The API sends three kinds of automated email: a new-booking notice to staff, a r
 
 **Email is off by default.** With `MAIL_TRANSPORT` unset, nothing is sent and each email shows as **Logged only** in Admin.
 
+**The settings live in GitHub** (Settings → Environments → **Production**). Each deploy writes them into `/opt/ptgi/.env` before starting the containers:
+
+| Name | Kind | Value |
+|---|---|---|
+| `SMTP_PASSWORD` | Secret | The sending account's Gmail app password |
+| `SMTP_USER` | Variable | `info@pickupairport.online` |
+| `STAFF_NOTIFY_TO` | Variable | `info@pickupairport.online` (several addresses separated by commas, no spaces) |
+| `MAIL_TRANSPORT` | Variable | `smtp` to send, `log` for email off |
+
+`MAIL_FROM` defaults to `Goal International <SMTP_USER>`. `SMTP_HOST` and `SMTP_PORT` default to `smtp.gmail.com` and `465`. Without the `MAIL_TRANSPORT` variable, the deploy leaves `.env` as it is.
+
 **To switch it on:**
 1. Turn on 2-Step Verification on the sending Google account, then create an app password (Google Account → Security → App passwords).
-2. Check that the server can reach Gmail (Tencent blocks outbound port 25, not 465):
-   ```bash
-   nc -vz smtp.gmail.com 465
-   ```
-3. Add to `/opt/ptgi/.env`:
-   ```bash
-   MAIL_TRANSPORT=smtp
-   SMTP_USER=info@pickupairport.online
-   SMTP_PASSWORD=<app password>
-   MAIL_FROM="Goal International <info@pickupairport.online>"
-   STAFF_NOTIFY_TO=info@pickupairport.online
-   ```
-   `STAFF_NOTIFY_TO` takes several addresses, separated by commas. `SMTP_HOST` and `SMTP_PORT` default to `smtp.gmail.com` and `465`.
-4. Recreate the API:
-   ```bash
-   cd /opt/ptgi && docker compose -f docker-compose.prod.yml up -d api
-   ```
-5. Make a test booking, check both inboxes, then cancel it.
+2. Add the secret and the three variables above. Add `MAIL_TRANSPORT` last.
+3. Deploy: merge to `main`, or Actions → **CI/CD Pipeline** → **Run workflow** on `main`. The deploy log shows `Email settings updated from GitHub: MAIL_TRANSPORT=smtp`. If a setting is missing, the deploy stops before rebuilding anything and the running API is untouched.
+4. Make a test booking, check both inboxes, then cancel it.
+
+**To switch it off:** set the `MAIL_TRANSPORT` variable to `log` and run the workflow. In an emergency, setting `MAIL_TRANSPORT=log` in `/opt/ptgi/.env` and running `cd /opt/ptgi && docker compose -f docker-compose.prod.yml up -d api` stops email at once, but change the GitHub variable too: the next deploy writes GitHub's values back.
 
 **Checking emails:** Admin → Bookings Queue → **Details** lists each booking's emails.
 
@@ -124,7 +122,8 @@ The API sends three kinds of automated email: a new-booking notice to staff, a r
 | Logged only | Email is off | Switch it on (above) |
 
 **Common problems:**
-- **Failed: "The mail server refused the sign-in".** The app password is wrong or was revoked. Changing the Google account's password revokes it. Create a new one, update `SMTP_PASSWORD`, recreate the API and press **Retry**.
+- **Failed: "The mail server refused the sign-in".** The app password is wrong or was revoked. Changing the Google account's password revokes it. Create a new one, update the `SMTP_PASSWORD` secret, run the workflow and press **Retry**.
+- **Failed with a connection error.** Check that the server can reach Gmail with `nc -vz smtp.gmail.com 465`. Tencent blocks outbound port 25, not 465.
 - **Staff notifications appear only under Sent.** Gmail can file mail an account sends to itself that way. Create a Google Group (e.g. `bookings@pickupairport.online`) with info@ as a member and use it as `STAFF_NOTIFY_TO`.
 
 **Limits on the public form:** 20 saved bookings per IP address per hour, and 5 receipts per customer address per hour. A booking over the receipt limit is still saved and staff are still notified.
