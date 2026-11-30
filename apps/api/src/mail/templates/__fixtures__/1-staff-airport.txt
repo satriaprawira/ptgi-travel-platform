@@ -1,0 +1,25 @@
+REQUEST OF QUOTATION got a new submission GI-2611-0042 · 20 Nov 15:30 · Haneda → Shibuya · Alphard 3.0.
+
+NEW BOOKING
+
+GI-2611-0042 · Ms. Patricia
+
+A site visitor just submitted your form REQUEST OF QUOTATION on PickupAirportOnline.
+
+View Submission: http://129.226.95.102/admin
+
+New request: An Alphard 3.0 is held for this pick-up time.
+
+Pick-up: Fri, 20 Nov 2026 · 15:30 (Japan time)
+Pick-up point: Haneda Airport, Terminal 3
+Drop-off address: Shibuya Stream Hotel, 3-21-3 Shibuya, Shibuya-ku, Tokyo
+Flight: SQ 634
+Vehicle: Alphard 3.0 (Haneda)
+Passengers & luggage: 2 adults, 1 child · L=2, M=1
+Additional Services: Baby seat × 1
+Requests: We are travelling with a stroller.
+Customer: Ms. Patricia · sample@example.com · +65 8123 4567
+Price: ¥12,000 · Credit card
+
+--
+Sent by the PickupAirportOnline booking system. Reply to this email to answer the customer.
