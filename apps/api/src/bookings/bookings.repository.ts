@@ -93,7 +93,7 @@ export interface Booking {
   dropoffAddress: string | null;
   rentalHours: number | null;
   pickupAt: Date;
-  /** When the car is free again: pickup + 3 hours (car rental: rentalHours) + bufferMinutes. */
+  /** When the car is free again: pickup + HOLD_HOURS, 2 (car rental: rentalHours) + bufferMinutes. */
   holdUntil: Date;
   /** The buffer between bookings this booking was made with (FT-12); the trip itself ends bufferMinutes before holdUntil. */
   bufferMinutes: number;

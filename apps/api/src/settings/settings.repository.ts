@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { DatabaseService, type Queryable } from '../database/database.service.js';
 
 export interface BookingSettings {
-  /** Added after each booking's 3-hour hold (FT-12). */
+  /** Added after each booking's 2-hour hold (FT-12). */
   bufferMinutes: number;
   updatedAt: Date;
 }
