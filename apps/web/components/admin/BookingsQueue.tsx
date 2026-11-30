@@ -10,11 +10,14 @@ import {
   cancelBooking,
   confirmBooking,
   getAssignmentOptions,
+  listBookingEmails,
   listBookings,
   listWaitlist,
   promoteBooking,
+  retryBookingEmail,
   type AdminBooking,
   type AssignmentOptions,
+  type BookingEmail,
   type BookingStatus,
 } from "@/lib/api/bookings";
 
@@ -50,6 +53,27 @@ function priceText(booking: AdminBooking): string {
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : "Something went wrong");
 
+const EMAIL_KIND: Record<BookingEmail["kind"], string> = {
+  staff_new_booking: "New booking (staff)",
+  customer_received: "Reservation received",
+  customer_confirmed: "Booking confirmed",
+};
+
+function emailStatusText(email: BookingEmail): string {
+  switch (email.status) {
+    case "sent":
+      return email.transport === "log"
+        ? "Logged only (email is off)"
+        : `Sent ${email.sentAt ? agreedAt.format(new Date(email.sentAt)) : ""}`;
+    case "pending":
+      return email.lastError ? `Waiting to retry: ${email.lastError}` : "Waiting to send";
+    case "failed":
+      return `Failed: ${email.lastError ?? "unknown reason"}`;
+    default:
+      return email.lastError ?? "Not sent";
+  }
+}
+
 interface Props {
   title: string;
   description: string;
@@ -77,6 +101,8 @@ export default function BookingsQueue({ title, description, showToast }: Props) 
   const [partner, setPartner] = useState({ vehicle: "", driverName: "", driverPhone: "" });
   const [finalPrice, setFinalPrice] = useState("");
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  // Email is switched on, so confirming this booking really emails the customer.
+  const [emailsOn, setEmailsOn] = useState(false);
   // Moving a booking to another time (FT-10).
   const [editing, setEditing] = useState<AdminBooking | null>(null);
 
@@ -119,8 +145,14 @@ export default function BookingsQueue({ title, description, showToast }: Props) 
     setPartner({ vehicle: "", driverName: "", driverPhone: "" });
     setFinalPrice("");
     setConfirmError(null);
+    setEmailsOn(false);
     try {
-      const free = await getAssignmentOptions(booking.id);
+      const [free, mail] = await Promise.all([
+        getAssignmentOptions(booking.id),
+        // Only decides a hint: it must never stop staff from confirming.
+        listBookingEmails(booking.id).catch(() => null),
+      ]);
+      setEmailsOn(mail?.sending ?? false);
       setOptions(free);
       const vehicle = free.vehicles[0];
       setVehicleId(vehicle?.id ?? "");
@@ -157,7 +189,7 @@ export default function BookingsQueue({ title, description, showToast }: Props) 
               ...price,
             },
       );
-      showToast(`${confirming.reference} confirmed`);
+      showToast(`${confirming.reference} confirmed${emailsOn ? " · email on its way" : ""}`);
       setConfirming(null);
       await load();
     } catch (error) {
@@ -363,6 +395,7 @@ export default function BookingsQueue({ title, description, showToast }: Props) 
                     <tr>
                       <td colSpan={8}>
                         <BookingDetails booking={booking} />
+                        <BookingEmailsList bookingId={booking.id} showToast={showToast} />
                       </td>
                     </tr>
                   )}
@@ -529,6 +562,9 @@ export default function BookingsQueue({ title, description, showToast }: Props) 
                 />
               </div>
             )}
+            {emailsOn && (
+              <p className={styles.fieldHint}>Confirming emails a confirmation to {confirming.email}.</p>
+            )}
           </>
         )}
       </FormModal>
@@ -550,6 +586,74 @@ export default function BookingsQueue({ title, description, showToast }: Props) 
 function usualDriver(options: AssignmentOptions, vehicleId: string | undefined): string | null {
   const usual = options.vehicles.find((vehicle) => vehicle.id === vehicleId)?.usualDriverId;
   return usual && options.drivers.some((driver) => driver.id === usual) ? usual : null;
+}
+
+/** The booking's automated emails and how each one went. A failed one can be sent again. */
+function BookingEmailsList({ bookingId, showToast }: { bookingId: string; showToast: (message: string) => void }) {
+  const [emails, setEmails] = useState<BookingEmail[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [retryingId, setRetryingId] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setEmails((await listBookingEmails(bookingId)).emails);
+      setError(null);
+    } catch (loadError) {
+      setError(errorMessage(loadError));
+    }
+  }, [bookingId]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // While something is waiting to go out, keep the status current.
+  useEffect(() => {
+    if (!emails?.some((email) => email.status === "pending")) return;
+    const timer = setTimeout(() => void load(), 4000);
+    return () => clearTimeout(timer);
+  }, [emails, load]);
+
+  const retry = async (email: BookingEmail) => {
+    setRetryingId(email.id);
+    try {
+      setEmails((await retryBookingEmail(bookingId, email.id)).emails);
+    } catch (retryError) {
+      showToast(errorMessage(retryError));
+      await load();
+    } finally {
+      setRetryingId(null);
+    }
+  };
+
+  return (
+    <section className={styles.bookingEmails} aria-label="Emails">
+      <h4>Emails</h4>
+      {error && <p className={styles.fieldHint}>Couldn&apos;t load the emails: {error}</p>}
+      {!error && emails === null && <p className={styles.fieldHint}>Loading…</p>}
+      {!error && emails?.length === 0 && <p className={styles.fieldHint}>No emails for this booking.</p>}
+      {emails && emails.length > 0 && (
+        <ul>
+          {emails.map((email) => (
+            <li key={email.id}>
+              <span>{EMAIL_KIND[email.kind]}</span>
+              <span className={styles.emailTo}>{email.toAddress}</span>
+              <span className={email.status === "failed" ? styles.emailFailed : styles.emailStatus}>
+                {emailStatusText(email)}
+              </span>
+              {email.status === "failed" ? (
+                <button className={styles.iconBtn} onClick={() => void retry(email)} disabled={retryingId === email.id}>
+                  Retry
+                </button>
+              ) : (
+                <span />
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 function BookingDetails({ booking }: { booking: AdminBooking }) {

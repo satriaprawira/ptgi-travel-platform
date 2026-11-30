@@ -1,0 +1,25 @@
+REQUEST OF QUOTATION got a new submission GI-2611-0043 · 20 Nov 23:30 · Narita → Shinjuku · Grand Cabin.
+
+NEW BOOKING
+
+GI-2611-0043 · Mr. Komang
+
+A site visitor just submitted your form REQUEST OF QUOTATION on PickupAirportOnline.
+
+View Submission: http://129.226.95.102/admin
+
+Waiting list: No Grand Cabin was free at that time, so no car is held.
+
+Pick-up: Fri, 20 Nov 2026 · 23:30 (Japan time)
+Pick-up point: Narita Airport, Terminal 1
+Drop-off address: Hotel Sample Shinjuku, 2-2-2 Nishi-Shinjuku, Shinjuku-ku, Tokyo
+Flight: QF 79
+Vehicle: Grand Cabin (within 23 wards)
+Passengers & luggage: 6 adults · L=6
+Oversized luggage: 2 golf bags
+Customer: Mr. Komang · traveller@example.com · +61 412 345 678
+Booked by: Sample Travel Agency
+Price: ¥31,000 · Cash on arrival
+
+--
+Sent by the PickupAirportOnline booking system. Reply to this email to answer the customer.

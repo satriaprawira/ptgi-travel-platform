@@ -719,6 +719,63 @@
   }
 }
 
+/* ---------- Booking details: the automated emails ---------- */
+.bookingEmails {
+  margin: 2px 4px 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+.bookingEmails h4 {
+  margin: 0 0 8px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-faint);
+}
+.bookingEmails p {
+  margin: 0;
+}
+.bookingEmails ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.bookingEmails li {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 5fr) 64px;
+  gap: 4px 16px;
+  align-items: center;
+  color: var(--ink);
+}
+.emailTo {
+  color: var(--ink-soft);
+  overflow-wrap: anywhere;
+}
+.emailStatus {
+  color: var(--ink-soft);
+}
+.emailFailed {
+  color: var(--accent);
+  font-weight: 600;
+}
+@media (max-width: 760px) {
+  .bookingEmails li {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .bookingEmails li > span:empty {
+    display: none;
+  }
+  .bookingEmails li button {
+    justify-self: start;
+  }
+}
+
 /* ---------- Availability: weekly calendar ---------- */
 .filters .dateInput {
   font-family: var(--font-body), sans-serif;

@@ -39,6 +39,14 @@ services:
       WEB_ORIGIN: ${PUBLIC_ORIGIN}
       AUTH_DISABLED: "false"
       AUTH_TOKEN_SECRET: ${AUTH_TOKEN_SECRET}
+      # Booking emails: off (log only) until these are set in /opt/ptgi/.env.
+      MAIL_TRANSPORT: ${MAIL_TRANSPORT:-log}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      STAFF_NOTIFY_TO: ${STAFF_NOTIFY_TO:-}
     deploy:
       resources:
         limits:

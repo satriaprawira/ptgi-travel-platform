@@ -87,6 +87,48 @@ cd /opt/ptgi && git pull origin main && docker compose -f docker-compose.prod.ym
 
 *(If only `nginx.conf` changed, reload Nginx with zero rebuild: `cd /opt/ptgi && docker compose -f docker-compose.prod.yml restart nginx`)*
 
+### 3.4 Booking Emails
+The API sends three kinds of automated email: a new-booking notice to staff, a receipt to the customer, and a confirmation when staff press **Confirm**. Each is saved in the `booking_emails` table with the booking, then a background worker sends it, so a mail problem never blocks a booking.
+
+**Email is off by default.** With `MAIL_TRANSPORT` unset, nothing is sent and each email shows as **Logged only** in Admin.
+
+**To switch it on:**
+1. Turn on 2-Step Verification on the sending Google account, then create an app password (Google Account → Security → App passwords).
+2. Check that the server can reach Gmail (Tencent blocks outbound port 25, not 465):
+   ```bash
+   nc -vz smtp.gmail.com 465
+   ```
+3. Add to `/opt/ptgi/.env`:
+   ```bash
+   MAIL_TRANSPORT=smtp
+   SMTP_USER=info@pickupairport.online
+   SMTP_PASSWORD=<app password>
+   MAIL_FROM="Goal International <info@pickupairport.online>"
+   STAFF_NOTIFY_TO=info@pickupairport.online
+   ```
+   `STAFF_NOTIFY_TO` takes several addresses, separated by commas. `SMTP_HOST` and `SMTP_PORT` default to `smtp.gmail.com` and `465`.
+4. Recreate the API:
+   ```bash
+   cd /opt/ptgi && docker compose -f docker-compose.prod.yml up -d api
+   ```
+5. Make a test booking, check both inboxes, then cancel it.
+
+**Checking emails:** Admin → Bookings Queue → **Details** lists each booking's emails.
+
+| Status | Meaning | What to do |
+|---|---|---|
+| Sent | The mail server accepted it | A wrong customer address comes back as a bounce in the sender's inbox |
+| Waiting to send / retry | It will retry after 1, 5, 15, 60 and 180 minutes | Nothing |
+| Failed | All attempts failed, or a receipt was over 24 hours late | Fix the cause, then press **Retry** |
+| Not sent | The booking was changed or cancelled before it went out | Tell the customer by reply |
+| Logged only | Email is off | Switch it on (above) |
+
+**Common problems:**
+- **Failed: "The mail server refused the sign-in".** The app password is wrong or was revoked. Changing the Google account's password revokes it. Create a new one, update `SMTP_PASSWORD`, recreate the API and press **Retry**.
+- **Staff notifications appear only under Sent.** Gmail can file mail an account sends to itself that way. Create a Google Group (e.g. `bookings@pickupairport.online`) with info@ as a member and use it as `STAFF_NOTIFY_TO`.
+
+**Limits on the public form:** 20 saved bookings per IP address per hour, and 5 receipts per customer address per hour. A booking over the receipt limit is still saved and staff are still notified.
+
 ---
 
 ## 4. Database Backups & Maintenance

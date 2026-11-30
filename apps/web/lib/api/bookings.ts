@@ -65,6 +65,8 @@ export interface BookingReceipt {
   priceLines: QuoteLine[];
   totalJpy: number;
   quoteRequired: boolean;
+  /** A copy of this is on its way to the customer's email. False while email is off. */
+  emailCopy: boolean;
 }
 
 export interface AdminBooking {
@@ -214,3 +216,29 @@ export const rescheduleBooking = (id: string, change: Reschedule) =>
 
 export const cancelBooking = (id: string) =>
   apiRequest<AdminBooking>(`/admin/bookings/${id}/cancel`, { method: "POST", body: {} });
+
+/** One automated email of a booking: its status, never its content. */
+export interface BookingEmail {
+  id: string;
+  kind: "staff_new_booking" | "customer_received" | "customer_confirmed";
+  toAddress: string;
+  /** skipped: the booking changed or was cancelled before it went out. */
+  status: "pending" | "sent" | "failed" | "skipped";
+  /** log: email is switched off, so it was only recorded. */
+  transport: "smtp" | "log" | null;
+  attempts: number;
+  lastError: string | null;
+  sentAt: string | null;
+  createdAt: string;
+}
+
+/** `sending`: email is switched on, so confirming a booking really emails the customer. */
+export interface BookingEmails {
+  sending: boolean;
+  emails: BookingEmail[];
+}
+
+export const listBookingEmails = (id: string) => apiRequest<BookingEmails>(`/admin/bookings/${id}/emails`);
+
+export const retryBookingEmail = (id: string, emailId: string) =>
+  apiRequest<BookingEmails>(`/admin/bookings/${id}/emails/${emailId}/retry`, { method: "POST", body: {} });

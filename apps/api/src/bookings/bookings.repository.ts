@@ -531,8 +531,9 @@ export class BookingsRepository {
     return rows.map(toBooking);
   }
 
-  async findById(id: string): Promise<Booking | null> {
-    const { rows } = await this.db.query<BookingRow>(FIND_BOOKING, [id]);
+  /** `q`: a transaction's client, to read a booking it has just written. */
+  async findById(id: string, q: Queryable = this.db): Promise<Booking | null> {
+    const { rows } = await q.query<BookingRow>(FIND_BOOKING, [id]);
     return rows[0] ? toBooking(rows[0]) : null;
   }
 
@@ -651,8 +652,8 @@ export class BookingsRepository {
   }
 
   /** False when the booking was already cancelled. */
-  async cancel(id: string): Promise<boolean> {
-    const { rowCount } = await this.db.query(CANCEL_BOOKING, [id]);
+  async cancel(id: string, q: Queryable = this.db): Promise<boolean> {
+    const { rowCount } = await q.query(CANCEL_BOOKING, [id]);
     return rowCount === 1;
   }
 }

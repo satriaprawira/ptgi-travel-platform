@@ -1,5 +1,6 @@
 import { ConflictException, HttpException, Injectable, NotFoundException, UnprocessableEntityException } from '@nestjs/common';
-import { DatabaseService } from '../database/database.service.js';
+import { DatabaseService, type Queryable } from '../database/database.service.js';
+import { BookingEmailsService } from '../mail/booking-emails.service.js';
 import { PricingService } from '../pricing/pricing.service.js';
 import { tokyoInstant, type Quote } from '../pricing/quote.js';
 import { isPgError, PgErrorCode } from '../database/pg-error.js';
@@ -54,6 +55,8 @@ export interface BookingReceipt {
   priceLines: Booking['priceLines'];
   totalJpy: number;
   quoteRequired: boolean;
+  /** A copy of this is on its way to the customer's email. False while email is off. */
+  emailCopy: boolean;
 }
 
 @Injectable()
@@ -63,6 +66,7 @@ export class BookingsService {
     private readonly bookings: BookingsRepository,
     private readonly pricing: PricingService,
     private readonly settings: SettingsRepository,
+    private readonly emails: BookingEmailsService,
   ) {}
 
   /**
@@ -119,7 +123,7 @@ export class BookingsService {
     const rentalHours = rental ? RENTAL_HOURS : null;
     const holdUntil = holdUntilFor(pickupAt, bufferMinutes, rentalHours ?? undefined);
 
-    const id = await this.db.transaction(async (client) => {
+    const { id, receiptQueued } = await this.db.transaction(async (client) => {
       await this.bookings.lockVehicleClass(client, vehicleClass.id);
       const { fleet, held } = await this.bookings.countFleetAndHeld(client, vehicleClass.id, pickupAt, holdUntil);
       const free = held < fleet;
@@ -128,7 +132,7 @@ export class BookingsService {
           `No ${vehicleClass.name} is free at that time. Please choose another time or car type, or join the waiting list.`,
         );
       }
-      return this.bookings.insert(client, {
+      const newId = await this.bookings.insert(client, {
         dto,
         vehicleLabel: rental ? vehicleClass.name : null,
         // A customer who asked for the waiting list still gets a normal booking if a car is free.
@@ -143,7 +147,11 @@ export class BookingsService {
         totalJpy: quote.totalJpy,
         quoteRequired: quote.quoteRequired,
       });
+      // In the same transaction: a saved booking always has its emails queued, and only a saved one does.
+      const { receiptQueued } = await this.emails.queueNewBooking(client, (await this.bookings.findById(newId, client))!);
+      return { id: newId, receiptQueued };
     });
+    this.emails.kick();
 
     const booking = await this.get(id);
     return {
@@ -156,6 +164,7 @@ export class BookingsService {
       priceLines: booking.priceLines,
       totalJpy: booking.totalJpy,
       quoteRequired: booking.quoteRequired,
+      emailCopy: receiptQueued && this.emails.sendsRealEmail,
     };
   }
 
@@ -220,6 +229,7 @@ export class BookingsService {
       }
       const changed = await this.bookings.promote(client, id, free);
       if (!changed) throw new ConflictException(`Booking ${booking.reference} was changed by someone else`);
+      await this.emails.skipUnsentCustomerEmails(client, id, 'Not sent: the booking left the waiting list first.');
     });
     return this.get(id);
   }
@@ -257,8 +267,12 @@ export class BookingsService {
         throw new UnprocessableEntityException('Send either a fleet vehicle and driver, or a partner car, not both');
       }
       // A partner car does the trip: no fleet car or driver is involved, and the booking stops holding one.
-      const changed = await this.bookings.confirm(this.db, id, finalTotalJpy, { partner: dto.partner });
+      const partner = dto.partner;
+      const changed = await this.db.transaction((client) =>
+        this.confirmAndQueueEmail(client, id, finalTotalJpy, { partner }),
+      );
       if (!changed) throw new ConflictException(`Booking ${booking.reference} was changed by someone else`);
+      this.emails.kick();
       return this.get(id);
     }
 
@@ -278,7 +292,9 @@ export class BookingsService {
     let changed: boolean;
     if (booking.holdsFleetCar) {
       // Its hold already counts against the fleet, so the vehicle is there for it.
-      changed = await this.bookings.confirm(this.db, id, finalTotalJpy, assignment).catch(translateAssignmentConflict);
+      changed = await this.db
+        .transaction((client) => this.confirmAndQueueEmail(client, id, finalTotalJpy, assignment))
+        .catch(translateAssignmentConflict);
     } else {
       // An overbooked request taking a fleet car after all: only if one is spare beyond the other holds.
       const window = (await this.bookings.findHoldWindow(id))!;
@@ -296,11 +312,36 @@ export class BookingsService {
             `No ${booking.vehicleClassName} is spare at that time (the others are held by other bookings): confirm it with a partner car`,
           );
         }
-        return this.bookings.confirm(client, id, finalTotalJpy, assignment).catch(translateAssignmentConflict);
+        return this.confirmAndQueueEmail(client, id, finalTotalJpy, assignment).catch(translateAssignmentConflict);
       });
     }
     if (!changed) throw new ConflictException(`Booking ${booking.reference} was changed by someone else`);
+    this.emails.kick();
     return this.get(id);
+  }
+
+  /** Confirms it and, only if the status really changed, queues the customer's confirmation with it. */
+  private async confirmAndQueueEmail(
+    client: Queryable,
+    id: string,
+    finalTotalJpy: number,
+    assignment: Assignment,
+  ): Promise<boolean> {
+    const changed = await this.bookings.confirm(client, id, finalTotalJpy, assignment);
+    if (changed) await this.emails.queueConfirmation(client, (await this.bookings.findById(id, client))!);
+    return changed;
+  }
+
+  /** The booking's emails and whether email is switched on (Admin's booking details and Confirm dialog). */
+  async listEmails(id: string) {
+    await this.get(id);
+    return this.emails.list(id);
+  }
+
+  /** Sends a failed email again. */
+  async retryEmail(id: string, emailId: string) {
+    await this.get(id);
+    return this.emails.retry(id, emailId);
   }
 
   /** Where a new or confirmed booking would stand at another time: availability, free cars and drivers, price. */
@@ -404,6 +445,7 @@ export class BookingsService {
         })
         .catch(translateAssignmentConflict);
       if (!changed) throw new ConflictException(`Booking ${booking.reference} was changed by someone else`);
+      await this.emails.skipUnsentCustomerEmails(client, id, 'Not sent: the booking was changed first.');
     });
     return this.get(id);
   }
@@ -463,8 +505,11 @@ export class BookingsService {
   /** Cancels a new, confirmed or waitlisted booking, which frees anything it held. */
   async cancel(id: string): Promise<Booking> {
     const booking = await this.get(id);
-    const changed = await this.bookings.cancel(id);
-    if (!changed) throw new ConflictException(`Booking ${booking.reference} is already cancelled`);
+    await this.db.transaction(async (client) => {
+      const changed = await this.bookings.cancel(id, client);
+      if (!changed) throw new ConflictException(`Booking ${booking.reference} is already cancelled`);
+      await this.emails.skipUnsentCustomerEmails(client, id, 'Not sent: the booking was cancelled first.');
+    });
     return this.get(id);
   }
 }

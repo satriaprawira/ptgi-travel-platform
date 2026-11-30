@@ -549,6 +549,7 @@ export default function ReservationForm({ options }: { options: ReservationOptio
                 ({form.email}).
               </p>
             )}
+            {receipt.emailCopy && <p>We&apos;ve emailed a copy to {form.email}.</p>}
             <button type="button" className="submit-btn" onClick={startAnother}>
               Make another reservation
             </button>
