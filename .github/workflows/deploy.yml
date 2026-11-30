@@ -46,20 +46,58 @@ jobs:
     needs: verify
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
+    # Gives the job the Production environment's secrets and variables (the booking email settings).
+    environment: Production
     steps:
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.1.0
+        env:
+          # Booking emails (docs/infrastructure.md §3.4): Settings → Environments → Production.
+          GH_MAIL_TRANSPORT: ${{ vars.MAIL_TRANSPORT }}
+          GH_SMTP_USER: ${{ vars.SMTP_USER }}
+          GH_STAFF_NOTIFY_TO: ${{ vars.STAFF_NOTIFY_TO }}
+          GH_SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
         with:
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           command_timeout: 15m
+          envs: GH_MAIL_TRANSPORT,GH_SMTP_USER,GH_STAFF_NOTIFY_TO,GH_SMTP_PASSWORD
           script: |
             set -e
             cd /opt/ptgi
 
             git fetch origin main
             git reset --hard origin/main
+
+            # Booking email settings from GitHub, written into .env for docker compose. Without the
+            # MAIL_TRANSPORT variable, .env is left as it is. Checked before anything is rebuilt, so a
+            # missing setting stops the deploy instead of the API. The password is never printed.
+            if [ -n "$GH_MAIL_TRANSPORT" ]; then
+              case "$GH_MAIL_TRANSPORT" in
+                log|smtp) ;;
+                *) echo "The MAIL_TRANSPORT variable must be log or smtp. Nothing deployed."; exit 1 ;;
+              esac
+              GH_SMTP_PASSWORD=$(printf '%s' "$GH_SMTP_PASSWORD" | tr -d ' ')
+              if [ "$GH_MAIL_TRANSPORT" = smtp ] && { [ -z "$GH_SMTP_USER" ] || [ -z "$GH_SMTP_PASSWORD" ] || [ -z "$GH_STAFF_NOTIFY_TO" ]; }; then
+                echo "MAIL_TRANSPORT is smtp, but SMTP_USER, STAFF_NOTIFY_TO or the SMTP_PASSWORD secret is missing in GitHub. Nothing deployed."
+                exit 1
+              fi
+              umask 077
+              touch .env
+              grep -vE '^(MAIL_TRANSPORT|SMTP_USER|SMTP_PASSWORD|STAFF_NOTIFY_TO)=' .env > .env.new || true
+              {
+                printf 'MAIL_TRANSPORT=%s\n' "$GH_MAIL_TRANSPORT"
+                printf 'SMTP_USER=%s\n' "$GH_SMTP_USER"
+                printf 'SMTP_PASSWORD=%s\n' "$GH_SMTP_PASSWORD"
+                printf 'STAFF_NOTIFY_TO=%s\n' "$GH_STAFF_NOTIFY_TO"
+              } >> .env.new
+              mv .env.new .env
+              chmod 600 .env
+              echo "Email settings updated from GitHub: MAIL_TRANSPORT=$GH_MAIL_TRANSPORT"
+            else
+              echo "No MAIL_TRANSPORT variable in GitHub's Production environment: email settings in .env left as they are."
+            fi
 
             CHANGED_FILES=$(git diff --name-only HEAD~1 HEAD || echo "all")
             echo "Changed files in latest commit:"
