@@ -3,14 +3,19 @@ import {
   Controller,
   Get,
   HttpCode,
+  HttpException,
   HttpStatus,
   Param,
   ParseUUIDPipe,
   Patch,
   Post,
   Query,
+  Req,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Request, Response } from 'express';
+import { LoginThrottle } from '../auth/login-throttle.js';
 import { AdminAuthGuard } from '../common/guards/admin-auth.guard.js';
 import { BookingsService } from './bookings.service.js';
 import { ConfirmBookingDto } from './dto/confirm-booking.dto.js';
@@ -19,14 +24,36 @@ import { PromoteBookingDto } from './dto/promote-booking.dto.js';
 import { RescheduleBookingDto, ReschedulePreviewQueryDto } from './dto/reschedule-booking.dto.js';
 import { ScheduleQueryDto } from './dto/schedule-query.dto.js';
 
+/** Saved bookings per visitor per hour: each one sends emails, so the public form can't be used to spam. */
+export const MAX_BOOKINGS_PER_IP_PER_HOUR = 20;
+
 /** Public: the reservation form's "Confirm reservation". */
 @Controller('bookings')
 export class BookingsController {
+  // The same fixed-window counter as sign-in. Only saved bookings count, so a customer trying other times
+  // because no car is free isn't locked out.
+  private readonly perIp = new LoginThrottle(MAX_BOOKINGS_PER_IP_PER_HOUR, 60 * 60 * 1000);
+
   constructor(private readonly bookings: BookingsService) {}
 
   @Post()
-  create(@Body() dto: CreateBookingDto) {
-    return this.bookings.create(dto);
+  async create(
+    @Body() dto: CreateBookingDto,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const ip = request.ip ?? 'unknown';
+    const wait = this.perIp.retryAfterSeconds(ip);
+    if (wait > 0) {
+      response.setHeader('Retry-After', String(wait));
+      throw new HttpException(
+        'Too many reservations from this connection. Please try again later, or chat with us on WhatsApp.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    const receipt = await this.bookings.create(dto);
+    this.perIp.recordFailure(ip);
+    return receipt;
   }
 }
 
@@ -60,6 +87,18 @@ export class AdminBookingsController {
   @Get(':id/assignment-options')
   assignmentOptions(@Param('id', ParseUUIDPipe) id: string) {
     return this.bookings.assignmentOptions(id);
+  }
+
+  /** The booking's emails and their status (never their content), and whether email is switched on. */
+  @Get(':id/emails')
+  emails(@Param('id', ParseUUIDPipe) id: string) {
+    return this.bookings.listEmails(id);
+  }
+
+  @Post(':id/emails/:emailId/retry')
+  @HttpCode(HttpStatus.OK)
+  retryEmail(@Param('id', ParseUUIDPipe) id: string, @Param('emailId', ParseUUIDPipe) emailId: string) {
+    return this.bookings.retryEmail(id, emailId);
   }
 
   /** Before moving a booking: is the new time free, which cars and drivers are, and what would it cost. */
