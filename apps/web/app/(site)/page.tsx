@@ -183,9 +183,9 @@ export default function HomePage() {
             </p>
             <ul className={styles.payGrid} aria-labelledby="home-payment">
               {PAYMENT.logos.map((logo) => (
-                <li key={logo.name} className={`${styles.card} ${styles.payTile}`}>
+                <li key={logo.name} className={styles.payTile} data-logo={logo.name}>
                   {logo.src ? (
-                    <Image src={logo.src} alt={logo.name} width={logo.width} height={logo.height} data-logo={logo.name} unoptimized />
+                    <Image src={logo.src} alt={logo.alt ?? logo.name} width={logo.width} height={logo.height} data-logo={logo.name} unoptimized />
                   ) : (
                     <span className={styles.payWord}>{logo.name}</span>
                   )}
