@@ -1,8 +1,8 @@
 /**
- * How long one booking keeps a vehicle busy, counted from the pickup time: the drive, the wait at
- * arrivals and the return. One value for every route until staff give per-route figures.
+ * How long one airport transfer keeps a vehicle busy, counted from the pickup time, before the buffer
+ * between bookings. One value for every route (client feedback 3, 30 Nov 2026: 2 hours, was 3).
  */
-export const HOLD_HOURS = 3;
+export const HOLD_HOURS = 2;
 
 /**
  * A car rental ("Others" trip, FT-4) is one flat-rate hire of up to 11 hours, however long the customer

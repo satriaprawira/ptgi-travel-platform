@@ -433,11 +433,18 @@
   height: auto;
   max-height: 40px;
 }
-.payTile img[data-logo="JCB"] {
-  max-height: 50px;
+/* The wordmark with the card brands under it: as tall as its row. */
+.payTile[data-logo="Square"] {
+  padding-block: 0;
 }
 .payTile img[data-logo="Square"] {
-  max-height: 30px;
+  max-width: 100%;
+  max-height: 92px;
+}
+/* A very wide logo: more of the tile's width, so it reads as large as the others. */
+.payTile img[data-logo="Japan Post Bank"] {
+  max-width: 90%;
+  max-height: 32px;
 }
 .payWord {
   font: 700 22px var(--font-display), sans-serif;
@@ -1241,6 +1248,9 @@
   .payTile {
     height: 78px;
     padding: 12px 16px;
+  }
+  .payTile img[data-logo="Square"] {
+    max-height: 78px;
   }
   .logoStrip {
     grid-template-columns: repeat(2, minmax(0, 1fr));

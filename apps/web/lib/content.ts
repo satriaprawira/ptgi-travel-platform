@@ -309,14 +309,23 @@ export const HOME_ABOUT = {
   text: "Your satisfaction is our priority — we guarantee competitive prices and exceptional service.",
 };
 
-/** Payment logos on the Home page. A logo without a file shows its name. */
+/**
+ * Payment logos on the Home page: card and online payments, then the banks for bank transfer. A logo without a
+ * file shows its name; `alt` is for a logo that shows more than its name.
+ */
 export const PAYMENT = {
   label: "Payment",
   logos: [
-    { name: "JCB", src: "/site/payment/jcb.svg", width: 300, height: 232 },
-    { name: "Square", src: "/site/payment/square.svg", width: 400, height: 100 },
+    {
+      name: "Square",
+      src: "/site/payment/square.png",
+      width: 541,
+      height: 348,
+      alt: "Square: Visa, Mastercard, American Express and Discover",
+    },
     { name: "PayPal", src: "/site/payment/paypal.svg", width: 124, height: 33 },
-    { name: "PayPay", src: null, width: 0, height: 0 },
+    { name: "MUFG", src: "/site/payment/mufg.png", width: 1279, height: 300 },
+    { name: "Japan Post Bank", src: "/site/payment/japan-post-bank.png", width: 800, height: 128 },
   ],
   cash: "Cash payment available upon pick-up",
   /** The ⓘ next to `cash`: what a customer paying cash on arrival must send in advance. */
