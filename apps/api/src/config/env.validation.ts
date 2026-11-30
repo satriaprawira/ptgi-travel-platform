@@ -1,14 +1,17 @@
 import { plainToInstance, Transform } from 'class-transformer';
 import {
   IsBoolean,
+  IsEmail,
   IsEnum,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
   Max,
   Min,
   MinLength,
+  ValidateIf,
   validateSync,
 } from 'class-validator';
 
@@ -18,8 +21,16 @@ export enum NodeEnv {
   Production = 'production',
 }
 
+/** log: emails are only recorded, nothing leaves the server (the default). smtp: they are really sent. */
+export enum MailTransportKind {
+  Log = 'log',
+  Smtp = 'smtp',
+}
+
 // `KEY=` in a .env file arrives as "", which should mean "not set".
 const emptyToUndefined = ({ value }: { value: unknown }) => (value === '' ? undefined : value);
+
+const usesSmtp = (env: EnvironmentVariables) => env.MAIL_TRANSPORT === MailTransportKind.Smtp;
 
 export class EnvironmentVariables {
   @IsEnum(NodeEnv)
@@ -55,6 +66,48 @@ export class EnvironmentVariables {
   @IsString()
   @MinLength(32, { message: 'AUTH_TOKEN_SECRET must be at least 32 characters' })
   AUTH_TOKEN_SECRET?: string;
+
+  /** Booking emails. Left unset, nothing is sent: each email is only recorded and shown as "Logged only". */
+  @Transform(({ value }) => (value === '' || value === undefined ? MailTransportKind.Log : value))
+  @IsEnum(MailTransportKind, { message: 'MAIL_TRANSPORT must be log or smtp' })
+  MAIL_TRANSPORT: MailTransportKind = MailTransportKind.Log;
+
+  @Transform(({ value }) => (value === '' || value === undefined ? 'smtp.gmail.com' : value))
+  @IsString()
+  SMTP_HOST: string = 'smtp.gmail.com';
+
+  @Transform(({ value }) => (value === '' || value === undefined ? 465 : Number(value)))
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  SMTP_PORT: number = 465;
+
+  /** The mailbox that sends. With Gmail, this is the address customers see as the sender. */
+  @Transform(emptyToUndefined)
+  @ValidateIf(usesSmtp)
+  @IsEmail({}, { message: 'SMTP_USER must be an email address when MAIL_TRANSPORT=smtp' })
+  SMTP_USER?: string;
+
+  /** A Gmail app password. Google shows it in groups of four, so spaces are dropped. */
+  @Transform(({ value }) => (typeof value === 'string' ? value.replace(/\s/g, '') || undefined : value))
+  @ValidateIf(usesSmtp)
+  @IsString({ message: 'SMTP_PASSWORD is required when MAIL_TRANSPORT=smtp' })
+  @IsNotEmpty({ message: 'SMTP_PASSWORD is required when MAIL_TRANSPORT=smtp' })
+  SMTP_PASSWORD?: string;
+
+  /** e.g. Goal International <info@pickupairport.online>. Defaults to that name with SMTP_USER. */
+  @Transform(emptyToUndefined)
+  @IsOptional()
+  @IsString()
+  MAIL_FROM?: string;
+
+  /** Who gets the "new booking" email: one address, or several separated by commas. */
+  @Transform(emptyToUndefined)
+  @ValidateIf(usesSmtp)
+  @Matches(/^\s*[^\s@,]+@[^\s@,]+\.[^\s@,]+\s*(,\s*[^\s@,]+@[^\s@,]+\.[^\s@,]+\s*)*$/, {
+    message: 'STAFF_NOTIFY_TO must be one or more email addresses, separated by commas, when MAIL_TRANSPORT=smtp',
+  })
+  STAFF_NOTIFY_TO?: string;
 }
 
 export function validate(config: Record<string, unknown>): EnvironmentVariables {
