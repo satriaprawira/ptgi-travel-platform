@@ -15,8 +15,8 @@ interface TicketPreviewProps {
   fullName: string;
   origin?: string;
   destination?: string;
-  /** Set for a car rental ("Others" trip): shown instead of the flight, and the price is quoted by staff. */
-  rentalHours?: number;
+  /** A car rental ("Others" trip): no flight, and the price is quoted by staff. */
+  rental: boolean;
   pickupDate: string;
   pickupTime: string;
   hasFlightCode: "yes" | "no";
@@ -36,13 +36,16 @@ function formatDate(value: string): string | null {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
-function PriceBlock({ state, rental }: { state: QuoteState; rental: boolean }) {
+/** `missing`: what's still to be chosen in Vehicle & payment, e.g. after a late-night time ruled it out. */
+function PriceBlock({ state, rental, missing }: { state: QuoteState; rental: boolean; missing: string }) {
   if (state.status === "idle") {
     return (
       <div className="ticket-price ticket-price-hint">
-        {rental
-          ? "Choose date, time and car category to see your price."
-          : "Choose date, time, airport and area to see your price."}
+        {missing
+          ? `Choose a ${missing} to see your price.`
+          : rental
+            ? "Choose date, time and car category to see your price."
+            : "Choose date, time, airport and area to see your price."}
       </div>
     );
   }
@@ -106,7 +109,7 @@ export default function TicketPreview({
   fullName,
   origin,
   destination,
-  rentalHours,
+  rental,
   pickupDate,
   pickupTime,
   hasFlightCode,
@@ -122,6 +125,7 @@ export default function TicketPreview({
     ? [salutation, fullName.trim()].filter(Boolean).join(" ")
     : "Add your name above";
   const partyLabel = [passengers.trim(), luggage.trim()].filter(Boolean).join(" · ") || "—";
+  const missing = [!vehicleLabel && "car type", !paymentLabel && "payment method"].filter(Boolean).join(" and ");
   const flightLabel = [hasFlightCode === "yes" ? flightCode.trim() || "—" : "No code", terminal.trim()]
     .filter(Boolean)
     .join(" · ");
@@ -157,12 +161,13 @@ export default function TicketPreview({
               <label>Time</label>
               <div className="val">{pickupTime || "—"}</div>
             </div>
-            <div className="m">
-              <label>{rentalHours ? "Rental" : "Flight"}</label>
-              <div className="val">
-                {rentalHours ? `${rentalHours} ${rentalHours === 1 ? "hour" : "hours"}` : flightLabel}
+            {/* A car rental shows no hours (UAT feedback 4): customers usually need the car for less. */}
+            {!rental && (
+              <div className="m">
+                <label>Flight</label>
+                <div className="val">{flightLabel}</div>
               </div>
-            </div>
+            )}
             <div className="m">
               <label>Party</label>
               <div className="val">{partyLabel}</div>
@@ -183,7 +188,7 @@ export default function TicketPreview({
               <div className="val">{paymentLabel ?? "Not selected"}</div>
             </div>
           </div>
-          <PriceBlock state={quote} rental={rentalHours !== undefined} />
+          <PriceBlock state={quote} rental={rental} missing={missing} />
           <div className="barcode" aria-hidden="true" />
         </div>
       </div>

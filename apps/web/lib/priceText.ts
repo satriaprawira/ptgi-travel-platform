@@ -54,14 +54,17 @@ export function isInTimeWindow(time: string, startsAt: string, endsAt: string): 
   return start < end ? t >= start && t < end : t >= start || t < end;
 }
 
+/** Japan's consumption tax, as in apps/api/src/pricing/quote.ts: prices in the list are before tax. */
+const CONSUMPTION_TAX_PERCENT = 10;
+
 export interface ExampleLine {
   label: string;
   amountJpy: number;
 }
 
 /**
- * The Fare page's worked example, priced from the live list: base fare + car + time of pickup + payment
- * fee. null when a part is missing or quoted by staff (the example is then left out).
+ * The Fare page's worked example, priced from the live list like a quote: base fare + car + time of pickup
+ * + payment fee, then consumption tax. null when a part is missing or quoted by staff (the example is then left out).
  */
 export function priceExample(
   table: FareTable,
@@ -86,5 +89,8 @@ export function priceExample(
     }
   }
   if (payment.feeJpy > 0) lines.push({ label: payment.label, amountJpy: payment.feeJpy });
-  return { lines, totalJpy: lines.reduce((sum, line) => sum + line.amountJpy, 0) };
+  const subtotal = lines.reduce((sum, line) => sum + line.amountJpy, 0);
+  const tax = Math.floor((subtotal * CONSUMPTION_TAX_PERCENT) / 100);
+  lines.push({ label: `Tax ${CONSUMPTION_TAX_PERCENT}%`, amountJpy: tax });
+  return { lines, totalJpy: subtotal + tax };
 }

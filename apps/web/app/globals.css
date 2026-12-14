@@ -565,6 +565,12 @@ select {
   outline: 2px solid var(--indigo);
   outline-offset: 2px;
 }
+/* A choice the rest of the form rules out (Cash on arrival for a late-night pickup) */
+.pill input:disabled + label {
+  border-style: dashed;
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 
 /* Extras with a quantity (e.g. baby seats): label + small select, sized like a pill */
 .addon-qty {
@@ -669,6 +675,12 @@ select {
 .car-card input:focus-visible + label {
   outline: 2px solid var(--indigo);
   outline-offset: 2px;
+}
+/* A car type for the other airport (Alphard 4.0 Haneda / Narita), or a Standard car late at night */
+.car-card input:disabled + label {
+  border-style: dashed;
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* ---------- Submit ---------- */

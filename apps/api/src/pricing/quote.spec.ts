@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   calculateQuote,
   calculateRentalQuote,
+  consumptionTax,
   isInTimeWindow,
+  lateNightProblem,
   tokyoInstant,
   windowText,
   type QuoteInput,
@@ -32,12 +34,15 @@ function input(overrides: Partial<QuoteInput> = {}): QuoteInput {
 }
 
 describe('calculateQuote', () => {
-  it('prices a plain daytime Standard-car trip at the base fare', () => {
+  it('prices a plain daytime Standard-car trip at the base fare plus 10% consumption tax', () => {
     const quote = calculateQuote(input());
     expect(quote).toEqual({
       currency: 'JPY',
-      lines: [{ code: 'base-fare', label: 'Base fare · Haneda Airport ⇄ Shibuya', amountJpy: 11000 }],
-      totalJpy: 11000,
+      lines: [
+        { code: 'base-fare', label: 'Base fare · Haneda Airport ⇄ Shibuya', amountJpy: 11000 },
+        { code: 'tax', label: 'Tax 10%', amountJpy: 1100 },
+      ],
+      totalJpy: 12100,
       quoteRequired: false,
     });
   });
@@ -63,25 +68,33 @@ describe('calculateQuote', () => {
       ['add-on', 'Baby seat × 3 (1 included)', 2000],
       ['add-on', 'Wheelchair', 2500],
       ['payment', 'Cash on arrival fee', 1000],
+      ['tax', 'Tax 10%', 2650],
     ]);
-    expect(quote.totalJpy).toBe(26500);
+    expect(quote.totalJpy).toBe(29150);
     expect(quote.quoteRequired).toBe(false);
+  });
+
+  it('taxes the whole subtotal and drops fractions of a yen', () => {
+    const quote = calculateQuote(input({ fare: { airportName: 'Haneda Airport', regionName: 'Shibuya', priceJpy: 11055, minPriceJpy: null } }));
+    expect(quote.lines.at(-1)).toEqual({ code: 'tax', label: 'Tax 10%', amountJpy: 1105 });
+    expect(quote.totalJpy).toBe(12160);
+    expect(consumptionTax(99)).toBe(9);
   });
 
   it('includes the first baby seat for free', () => {
     const quote = calculateQuote(input({ addOns: [{ label: 'Baby seat', priceJpy: 1000, freeQuantity: 1, quantity: 1 }] }));
     expect(quote.lines[1]).toEqual({ code: 'add-on', label: 'Baby seat (included)', amountJpy: 0 });
-    expect(quote.totalJpy).toBe(11000);
+    expect(quote.totalJpy).toBe(12100);
   });
 
   it('skips add-ons with quantity 0', () => {
     const quote = calculateQuote(input({ addOns: [{ label: 'Wheelchair', priceJpy: 2500, freeQuantity: 0, quantity: 0 }] }));
-    expect(quote.lines).toHaveLength(1);
+    expect(quote.lines.map((l) => l.code)).toEqual(['base-fare', 'tax']);
   });
 
   it('charges the last-minute fee strictly under 24 hours before pickup', () => {
-    expect(calculateQuote(input({ hoursUntilPickup: 23.99 })).totalJpy).toBe(12000);
-    expect(calculateQuote(input({ hoursUntilPickup: 24 })).totalJpy).toBe(11000);
+    expect(calculateQuote(input({ hoursUntilPickup: 23.99 })).totalJpy).toBe(13200);
+    expect(calculateQuote(input({ hoursUntilPickup: 24 })).totalJpy).toBe(12100);
   });
 
   it('applies the most specific lead-time rule when several match', () => {
@@ -98,15 +111,25 @@ describe('calculateQuote', () => {
       }),
     );
     expect(quote.lines[0]).toMatchObject({ amountJpy: null, minAmountJpy: 23000 });
+    expect(quote.lines.at(-1)).toEqual({ code: 'tax', label: 'Tax 10%', amountJpy: null, minAmountJpy: 2400 });
     expect(quote.quoteRequired).toBe(true);
-    expect(quote.totalJpy).toBe(24000);
+    expect(quote.totalJpy).toBe(26400);
   });
 
   it('marks "please inquire" vehicles (Bus) as quote required', () => {
     const quote = calculateQuote(input({ vehicle: { label: 'Bus (please inquire)', surchargeJpy: null } }));
     expect(quote.lines[1]).toEqual({ code: 'vehicle', label: 'Bus (please inquire)', amountJpy: null });
+    expect(quote.lines[2]).toEqual({ code: 'tax', label: 'Tax 10%', amountJpy: null, minAmountJpy: 1100 });
     expect(quote.quoteRequired).toBe(true);
-    expect(quote.totalJpy).toBe(11000);
+    expect(quote.totalJpy).toBe(12100);
+  });
+
+  it('gives the tax no minimum when nothing of the price is known yet', () => {
+    const quote = calculateQuote(
+      input({ fare: { airportName: 'Narita Airport', regionName: 'Other area', priceJpy: null, minPriceJpy: null } }),
+    );
+    expect(quote.lines.at(-1)).toEqual({ code: 'tax', label: 'Tax 10%', amountJpy: null });
+    expect(quote.totalJpy).toBe(0);
   });
 });
 
@@ -125,6 +148,35 @@ describe('isInTimeWindow', () => {
   it.each(cases)('%s → %s', (time, expected) => {
     const match = TIME_SURCHARGES.find((s) => isInTimeWindow(time, s.startsAt, s.endsAt));
     expect(match?.label.split(' pickup')[0] ?? null).toBe(expected);
+  });
+});
+
+describe('lateNightProblem', () => {
+  const lateNight = { startsAt: '23:00', endsAt: '06:00' };
+  const standard = { name: 'Standard car', allowsLateNight: false };
+  const medium = { name: 'Medium Car', allowsLateNight: true };
+  const cash = { label: 'Cash on arrival', kind: 'cash' };
+  const card = { label: 'Credit card', kind: 'card' };
+
+  it.each(['23:00', '00:00', '05:59'])('refuses a Standard car and cash at %s', (pickupTime) => {
+    expect(lateNightProblem({ pickupTime, lateNight, car: standard, payment: card })).toBe(
+      "Standard car isn't available for late-night pickups (23:00–05:59). Please choose another car.",
+    );
+    expect(lateNightProblem({ pickupTime, lateNight, car: medium, payment: cash })).toBe(
+      "Cash on arrival isn't available for late-night pickups (23:00–05:59). Please choose another payment method.",
+    );
+    expect(lateNightProblem({ pickupTime, lateNight, car: medium, payment: card })).toBeNull();
+  });
+
+  it.each(['22:59', '06:00', '14:30'])('allows both, also together, at %s', (pickupTime) => {
+    expect(lateNightProblem({ pickupTime, lateNight, car: standard, payment: cash })).toBeNull();
+  });
+
+  it('follows the hours staff set, and stops while the band is switched off', () => {
+    const moved = { startsAt: '22:00', endsAt: '05:00' };
+    expect(lateNightProblem({ pickupTime: '22:30', lateNight: moved, car: standard, payment: card })).toContain('(22:00–04:59)');
+    expect(lateNightProblem({ pickupTime: '05:30', lateNight: moved, car: standard, payment: cash })).toBeNull();
+    expect(lateNightProblem({ pickupTime: '23:30', lateNight: null, car: standard, payment: cash })).toBeNull();
   });
 });
 
@@ -165,21 +217,16 @@ describe('calculateRentalQuote (FT-4, "Others" trips)', () => {
   const rental = (overrides: Partial<RentalQuoteInput> = {}) =>
     calculateRentalQuote({
       vehicleName: 'Alphard 4.0',
-      hours: 4,
       payment: { label: 'Credit card', feeJpy: 0 },
       addOns: [],
       ...overrides,
     });
 
-  it('is always quoted by staff: the rental line has no amount', () => {
+  it('is always quoted by staff: the rental line has no amount and no hours, and there is no tax line', () => {
     const quote = rental();
     expect(quote.quoteRequired).toBe(true);
-    expect(quote.lines).toEqual([{ code: 'rental', label: 'Car rental · Alphard 4.0 · 4 hours', amountJpy: null }]);
+    expect(quote.lines).toEqual([{ code: 'rental', label: 'Car rental · Alphard 4.0', amountJpy: null }]);
     expect(quote.totalJpy).toBe(0);
-  });
-
-  it('says "hour" for one hour', () => {
-    expect(rental({ hours: 1 }).lines[0].label).toBe('Car rental · Alphard 4.0 · 1 hour');
   });
 
   it('prices extras and the payment fee as for airport trips', () => {

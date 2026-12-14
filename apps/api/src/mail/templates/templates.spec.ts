@@ -11,7 +11,8 @@ const ORIGIN = 'http://129.226.95.102';
 /**
  * The client's wording, exported from docs/Email Template Draft v2.xlsx: the subject, a blank line, the body.
  * Two later changes match the website: the footer address is the Head Office address on the site, and v2's
- * "Extras" label is "Additional Services", as on the Fare and Policy page.
+ * "Extras" label is "Additional Services", as on the Fare and Policy page. A third came with UAT feedback 4:
+ * customer emails leave out v2's "Car rental: N hours" row (see `withoutRentalHours`); staff still get it.
  */
 function v2(name: string): { subject: string; lines: string[] } {
   const [subject, ...rest] = readFileSync(new URL(`./__fixtures__/${name}.txt`, import.meta.url), 'utf8').split('\n');
@@ -23,6 +24,13 @@ const lines = (text: string) =>
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
+
+/** v2's customer emails for a car rental, without the rental hours (UAT feedback 4). */
+const withoutRentalHours = (expected: string[]) => {
+  const kept = expected.filter((line) => !line.startsWith('Car rental: '));
+  expect(kept).toHaveLength(expected.length - 1);
+  return kept;
+};
 
 const base = {
   bookerName: null,
@@ -172,7 +180,7 @@ describe('the 7 notifications match the v2 sheet, line by line', () => {
     const email = reservationReceived(stevanie);
     const expected = v2('5-received-car-rental');
     expect(email.subject).toBe(expected.subject);
-    expect(lines(email.text)).toEqual(expected.lines);
+    expect(lines(email.text)).toEqual(withoutRentalHours(expected.lines));
   });
 
   it('6. booking confirmed: airport request', () => {
@@ -186,7 +194,7 @@ describe('the 7 notifications match the v2 sheet, line by line', () => {
     const email = bookingConfirmed({ ...stevanie, status: 'confirmed', finalTotalJpy: 68000 });
     expect(v2('7-confirmed-car-rental').subject).toBe('Booking confirmed: GI-2611-0042');
     expect(email.subject).toBe('Booking confirmed: GI-2611-0044');
-    expect(lines(email.text)).toEqual(v2('7-confirmed-car-rental').lines);
+    expect(lines(email.text)).toEqual(withoutRentalHours(v2('7-confirmed-car-rental').lines));
   });
 });
 

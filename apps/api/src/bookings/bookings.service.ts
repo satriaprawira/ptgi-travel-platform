@@ -494,6 +494,7 @@ export class BookingsService {
           addOns: inputs.addOns,
         },
         inputs.createdAt,
+        { existingBooking: true },
       );
       return { quote, error: null };
     } catch (error) {

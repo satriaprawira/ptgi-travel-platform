@@ -2,13 +2,21 @@
  * Trip price calculation (design doc section 5.4). Pure: no database, no clock, no framework,
  * so every rule here is unit-tested in quote.spec.ts. PricingService loads the rows and calls it.
  *
- * price = base fare + vehicle surcharge + pickup-time surcharge + last-minute fee + add-ons + payment fee
+ * subtotal = base fare + vehicle surcharge + pickup-time surcharge + last-minute fee + add-ons + payment fee
+ * price    = subtotal + 10% consumption tax (UAT feedback 4): every amount in the database is before tax.
  * A NULL amount ("will be adjusted" / "please inquire") makes the whole quote "quote required".
- * A car rental (FT-4, "Others" trips) is always quoted by staff; only its extras are priced here.
+ * A car rental (FT-4, "Others" trips) is always quoted by staff; only its extras are priced here, and
+ * staff's quoted price already includes the tax.
  */
 
+/** Japan's consumption tax, added to an airport trip's price. */
+export const CONSUMPTION_TAX_PERCENT = 10;
+
+/** The tax on a before-tax amount, fractions of a yen dropped. */
+export const consumptionTax = (amountJpy: number) => Math.floor((amountJpy * CONSUMPTION_TAX_PERCENT) / 100);
+
 export interface QuoteLine {
-  code: 'base-fare' | 'vehicle' | 'pickup-time' | 'lead-time' | 'add-on' | 'payment' | 'rental';
+  code: 'base-fare' | 'vehicle' | 'pickup-time' | 'lead-time' | 'add-on' | 'payment' | 'rental' | 'tax';
   label: string;
   /** null = staff will quote this part. */
   amountJpy: number | null;
@@ -39,7 +47,6 @@ export interface QuoteInput {
 export interface RentalQuoteInput {
   /** The car category, e.g. "Alphard 4.0". */
   vehicleName: string;
-  hours: number;
   payment: QuoteInput['payment'];
   addOns: QuoteInput['addOns'];
 }
@@ -68,6 +75,25 @@ export function isInTimeWindow(time: string, startsAt: string, endsAt: string): 
   const start = minutesOfDay(startsAt);
   const end = minutesOfDay(endsAt);
   return start < end ? t >= start && t < end : t >= start || t < end;
+}
+
+/**
+ * Why this car or payment method can't be chosen for a pickup at this time, or null if it can (UAT
+ * feedback 4): on a late-night pickup there is no Standard car and no Cash on arrival.
+ */
+export function lateNightProblem(input: {
+  /** "HH:MM", Tokyo local time. */
+  pickupTime: string;
+  lateNight: { startsAt: string; endsAt: string } | null;
+  car: { name: string; allowsLateNight: boolean };
+  payment: { label: string; kind: string };
+}): string | null {
+  const { pickupTime, lateNight, car, payment } = input;
+  if (!lateNight || !isInTimeWindow(pickupTime, lateNight.startsAt, lateNight.endsAt)) return null;
+  const when = `for late-night pickups (${windowText(lateNight.startsAt, lateNight.endsAt)})`;
+  if (!car.allowsLateNight) return `${car.name} isn't available ${when}. Please choose another car.`;
+  if (payment.kind === 'cash') return `${payment.label} isn't available ${when}. Please choose another payment method.`;
+  return null;
 }
 
 export function calculateQuote(input: QuoteInput): Quote {
@@ -104,21 +130,20 @@ export function calculateQuote(input: QuoteInput): Quote {
   }
 
   lines.push(...addOnLines(input.addOns), ...paymentLines(input.payment));
+  lines.push(taxLine(lines));
 
   return withTotal(lines);
 }
 
 /**
  * A car rental for an "Others" trip: the rental itself is quoted by staff, so the quote is always
- * "quote required"; extras and the payment fee are priced as for an airport transfer.
+ * "quote required"; extras and the payment fee are priced as for an airport transfer. No tax line:
+ * staff quote the final price, tax included. The label leaves out the rental hours (UAT feedback 4):
+ * customers don't need them, and staff see them in Admin.
  */
 export function calculateRentalQuote(input: RentalQuoteInput): Quote {
   const lines: QuoteLine[] = [
-    {
-      code: 'rental',
-      label: `Car rental · ${input.vehicleName} · ${input.hours} ${input.hours === 1 ? 'hour' : 'hours'}`,
-      amountJpy: null,
-    },
+    { code: 'rental', label: `Car rental · ${input.vehicleName}`, amountJpy: null },
     ...addOnLines(input.addOns),
     ...paymentLines(input.payment),
   ];
@@ -145,6 +170,18 @@ function addOnLines(addOns: QuoteInput['addOns']): QuoteLine[] {
 
 function paymentLines(payment: QuoteInput['payment']): QuoteLine[] {
   return payment.feeJpy > 0 ? [{ code: 'payment', label: `${payment.label} fee`, amountJpy: payment.feeJpy }] : [];
+}
+
+/**
+ * 10% of everything above it. When part of the price is still to be quoted, the tax is unknown too and,
+ * like the other lines, shows the lowest it can be ("from ¥N").
+ */
+function taxLine(lines: QuoteLine[]): QuoteLine {
+  const label = `Tax ${CONSUMPTION_TAX_PERCENT}%`;
+  const subtotal = lines.reduce((sum, line) => sum + (line.amountJpy ?? line.minAmountJpy ?? 0), 0);
+  if (lines.every((line) => line.amountJpy !== null)) return { code: 'tax', label, amountJpy: consumptionTax(subtotal) };
+  const minimum = consumptionTax(subtotal);
+  return { code: 'tax', label, amountJpy: null, ...(minimum > 0 ? { minAmountJpy: minimum } : {}) };
 }
 
 function withTotal(lines: QuoteLine[]): Quote {

@@ -40,6 +40,12 @@ export interface TimeSurcharge {
   amountJpy: number;
 }
 
+/** Tokyo local hours, [startsAt, endsAt); may wrap midnight. */
+export interface TimeWindow {
+  startsAt: string; // "HH:MM"
+  endsAt: string;
+}
+
 export interface LeadTimeSurcharge {
   label: string;
   withinHours: number;
@@ -80,6 +86,12 @@ const LIST_ACTIVE_TIME_SURCHARGES = `
   FROM time_surcharges
   WHERE is_active
   ORDER BY sort_order`;
+
+// Late night is the price list's own band, so moving its hours in Admin moves the late-night rule too.
+const FIND_LATE_NIGHT = `
+  SELECT to_char(starts_at, 'HH24:MI') AS "startsAt", to_char(ends_at, 'HH24:MI') AS "endsAt"
+  FROM time_surcharges
+  WHERE code = 'late-night' AND is_active`;
 
 const LIST_ACTIVE_LEAD_TIME_SURCHARGES = `
   SELECT label, within_hours, amount_jpy
@@ -149,6 +161,12 @@ export class PricingRepository {
       LIST_ACTIVE_TIME_SURCHARGES,
     );
     return rows.map((row) => ({ label: row.label, startsAt: row.starts_at, endsAt: row.ends_at, amountJpy: row.amount_jpy }));
+  }
+
+  /** The hours that count as a late-night pickup, or null while staff have that band switched off. */
+  async findLateNight(): Promise<TimeWindow | null> {
+    const { rows } = await this.db.query<TimeWindow>(FIND_LATE_NIGHT);
+    return rows[0] ?? null;
   }
 
   async listActiveLeadTimeSurcharges(): Promise<LeadTimeSurcharge[]> {

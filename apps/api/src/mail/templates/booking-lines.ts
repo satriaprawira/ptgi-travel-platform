@@ -86,15 +86,18 @@ export function route(b: EmailBooking, short = false): string {
   return b.direction === 'from_airport' ? `${name} → ${b.regionName}` : `${b.regionName} → ${name}`;
 }
 
-/** The trip as the customer entered it: when, where from, where to, what for whom. */
-export function tripRows(b: EmailBooking, { extras = false } = {}): [string, string][] {
+/**
+ * The trip as the customer entered it: when, where from, where to, what for whom. `rentalHours` is for
+ * staff only: customers don't see a car rental's hours (UAT feedback 4).
+ */
+export function tripRows(b: EmailBooking, { extras = false, rentalHours = false } = {}): [string, string][] {
   const p = places(b);
   const rows: [string, string][] = [
     ['Pick-up', pickupText(b)],
     [p.pickupLabel, p.pickup],
     [p.dropoffLabel, p.dropoff],
   ];
-  if (isRental(b) && b.rentalHours) rows.push(['Car rental', hoursText(b.rentalHours)]);
+  if (rentalHours && isRental(b) && b.rentalHours) rows.push(['Car rental', hoursText(b.rentalHours)]);
   if (b.flightCode) rows.push(['Flight', b.flightCode]);
   rows.push(['Vehicle', b.vehicleLabel], ['Passengers & luggage', `${b.passengers} · ${b.luggage}`]);
   if (b.oversizedLuggage) rows.push(['Oversized luggage', b.oversizedLuggage]);
