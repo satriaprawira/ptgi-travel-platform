@@ -209,7 +209,6 @@ export default function HomePage() {
                     <span className={styles.cashTipText}>{PAYMENT.cashInfo.outro}</span>
                   </InfoTip>
                 </div>
-                <span className={styles.payNoteText}>{PAYMENT.note}</span>
               </div>
             </div>
           </div>

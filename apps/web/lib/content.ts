@@ -340,7 +340,6 @@ export const PAYMENT = {
     ],
     outro: "If you do not have any of the documents listed above, you may alternatively provide a copy of your passport.",
   },
-  note: "Tax included — No tipping required",
 };
 
 /** Companies or partners shown on the Home page, only with their permission. Empty: section hidden. */
@@ -723,7 +722,7 @@ export const FARE_PAGE = {
   eyebrow: "Fare and policy",
   title: "Fares and policies",
   intro:
-    "Fares are per car, not per person, for the trip between the airport and your area. They're the same in both directions. Prices are in Japanese yen. All prices include tax and highway tolls.",
+    "Fares are per car, not per person, for the trip between the airport and your area. They're the same in both directions. Prices are in Japanese yen and include highway tolls. 10% consumption tax is added to your total.",
   exactPrice: "Get your exact price",
   chargesHeading: "Additional charges",
   chargesLead: "Added to your fare when they apply.",

@@ -20,6 +20,9 @@ const type = (code: string, classCode: string, name: string, label: string, surc
   note: null,
   label,
   surchargeJpy,
+  vehicleClassId: `class-${classCode}`,
+  airportId: null,
+  allowsLateNight: true,
 });
 
 describe('groupFaresByPrice', () => {

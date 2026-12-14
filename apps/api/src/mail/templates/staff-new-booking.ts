@@ -18,7 +18,7 @@ export function staffNewBooking(b: EmailBooking, webOrigin: string): RenderedEma
   ];
   if (b.quoteRequired) status.push([STAFF.quoteNeeded, STAFF.enterFinalPrice]);
 
-  const rows = tripRows(b, { extras: true });
+  const rows = tripRows(b, { extras: true, rentalHours: true });
   if (b.additionalRequests) rows.push(['Requests', b.additionalRequests]);
   if (b.petInfo) rows.push(['Pets', b.petInfo]);
   rows.push(['Customer', `${customerName(b)}\n${b.email} · ${b.phoneCountryCode} ${b.phone}`]);

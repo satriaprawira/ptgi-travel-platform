@@ -10,6 +10,12 @@ export interface VehicleType {
   label: string;
   /** null = "please inquire". */
   surchargeJpy: number | null;
+  /** The car category the type books. */
+  vehicleClassId: string;
+  /** Set when the type is only for trips from or to this airport (Alphard 4.0 Haneda / Narita). */
+  airportId: string | null;
+  /** False when this car can't be chosen for a late-night pickup (Standard car). */
+  allowsLateNight: boolean;
 }
 
 /** A car category customers can rent for an "Others" trip (FT-4). */
@@ -17,6 +23,8 @@ export interface VehicleClass {
   id: string;
   code: string;
   name: string;
+  /** False when this category can't be chosen for a late-night pickup (Standard car). */
+  allowsLateNight: boolean;
 }
 
 export interface PaymentMethod {
@@ -60,6 +68,11 @@ export interface ReservationOptions {
   airports: Airport[];
   serviceRegions: ServiceRegion[];
   addOns: AddOn[];
+  /**
+   * The late-night hours, [startsAt, endsAt) in Japan time: no car with `allowsLateNight` false and no Cash
+   * on arrival then. null while staff have the late-night band switched off.
+   */
+  lateNight: { startsAt: string; endsAt: string } | null;
 }
 
 export interface QuoteRequest {
@@ -73,7 +86,7 @@ export interface QuoteRequest {
 }
 
 export interface QuoteLine {
-  code: "base-fare" | "vehicle" | "pickup-time" | "lead-time" | "add-on" | "payment" | "rental";
+  code: "base-fare" | "vehicle" | "pickup-time" | "lead-time" | "add-on" | "payment" | "rental" | "tax";
   label: string;
   /** null = staff will quote this part. */
   amountJpy: number | null;
@@ -92,12 +105,6 @@ export const getReservationOptions = () => apiRequest<ReservationOptions>("/rese
 
 export const requestQuote = (request: QuoteRequest, signal?: AbortSignal) =>
   apiRequest<Quote>("/quotes", { method: "POST", body: request, signal });
-
-/**
- * Every car rental ("Others" trip) is one flat-rate hire of up to this many hours, however long the customer
- * needs the car. The API decides it (RENTAL_HOURS in apps/api/src/bookings/hold.ts); the form only shows it.
- */
-export const RENTAL_HOURS = 11;
 
 /** A car rental for an "Others" trip: staff quote the rental; extras and the payment fee are priced. */
 export interface RentalQuoteRequest {

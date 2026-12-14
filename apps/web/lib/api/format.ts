@@ -45,10 +45,10 @@ export function surchargeBadge(surchargeJpy: number | null): string | null {
   return surchargeJpy > 0 ? `+${yen(surchargeJpy)}` : null;
 }
 
-/** "Credit card (Square)", "Cash on arrival (+¥1,000 fee)", "Bank transfer (MUFJ / Japan Post)". */
+/**
+ * "Credit card (Square)", "Cash on arrival", "Bank transfer (MUFJ / Japan Post)". A fee isn't named here
+ * (UAT feedback 4): it shows as its own line in the price once the method is chosen.
+ */
 export function paymentLabel(method: PaymentMethod): string {
-  let label = method.label;
-  if (method.description) label += ` (${method.description})`;
-  if (method.feeJpy > 0) label += ` (+${yen(method.feeJpy)} fee)`;
-  return label;
+  return method.description ? `${method.label} (${method.description})` : method.label;
 }

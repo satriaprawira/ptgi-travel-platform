@@ -4,8 +4,16 @@ import { useEffect, useState } from "react";
 import { countryCodes, countrySuggestions } from "@/lib/options";
 import { createBooking, type BookingReceipt, type BookingRequest, type TripType } from "@/lib/api/bookings";
 import { ApiError } from "@/lib/api/client";
-import { paymentLabel, placeName, surchargeBadge, yen } from "@/lib/api/format";
-import { RENTAL_HOURS, requestQuote, requestRentalQuote, type Quote, type ReservationOptions } from "@/lib/api/reservation";
+import { paymentLabel, placeName, surchargeBadge, windowText, yen } from "@/lib/api/format";
+import {
+  requestQuote,
+  requestRentalQuote,
+  type PaymentMethod,
+  type Quote,
+  type ReservationOptions,
+  type VehicleClass,
+  type VehicleType,
+} from "@/lib/api/reservation";
 import {
   ESTIMATE_NOTE,
   LUGGAGE_GUIDE,
@@ -19,6 +27,7 @@ import {
   TERMS_VERSION,
   type LuggageSize,
 } from "@/lib/content";
+import { isInTimeWindow } from "@/lib/priceText";
 import InfoTip from "./InfoTip";
 import PolicyLink from "./PolicyLink";
 import TicketPreview, { type QuoteState } from "./TicketPreview";
@@ -39,6 +48,9 @@ function luggageText(counts: Record<LuggageSize, number>): string {
   const parts = LUGGAGE_SIZES.filter((s) => counts[s.key] > 0).map((s) => `${s.code}=${counts[s.key]}`);
   return parts.length > 0 ? parts.join(", ") : "No luggage";
 }
+
+/** A car type tied to an airport (Alphard 4.0 Haneda / Narita) is only for trips from or to that airport. */
+const forAirport = (vehicle: VehicleType, airportId: string) => vehicle.airportId === null || vehicle.airportId === airportId;
 
 interface FormState {
   salutation: string;
@@ -100,7 +112,7 @@ const initialState = (options: ReservationOptions): FormState => ({
   luggage: { large: 0, medium: 0, small: 0 },
   oversizedLuggage: "",
   ageGroups: { adults: true, infants: false, children: false },
-  vehicleTypeId: options.vehicleTypes[0]?.id ?? "",
+  vehicleTypeId: options.vehicleTypes.find((v) => forAirport(v, options.airports[0]?.id ?? ""))?.id ?? "",
   paymentMethodId: options.paymentMethods[0]?.id ?? "",
   addOns: {},
   email: "",
@@ -142,10 +154,33 @@ export default function ReservationForm({ options }: { options: ReservationOptio
     setForm((prev) => ({ ...prev, addOns: { ...prev.addOns, [id]: quantity } }));
   }
 
+  const rental = form.tripType === "other";
+  // On a late-night pickup there is no Standard car and no Cash on arrival (UAT feedback 4). A choice the
+  // pick-up time rules out counts as not chosen, so the customer picks another; going back to a time that
+  // allows it brings the choice back.
+  const lateNight =
+    options.lateNight &&
+    form.pickupTime &&
+    isInTimeWindow(form.pickupTime, options.lateNight.startsAt, options.lateNight.endsAt)
+      ? options.lateNight
+      : null;
+  const carAllowed = (car: VehicleType | VehicleClass) => !lateNight || car.allowsLateNight;
+  const paymentAllowed = (method: PaymentMethod) => !lateNight || method.kind !== "cash";
+  const selectedVehicle = options.vehicleTypes.find((v) => v.id === form.vehicleTypeId && carAllowed(v));
+  const selectedClass = options.vehicleClasses.find((c) => c.id === form.vehicleClassId && carAllowed(c));
+  const selectedPayment = options.paymentMethods.find((p) => p.id === form.paymentMethodId && paymentAllowed(p));
+  const vehicleTypeId = selectedVehicle?.id ?? "";
+  const vehicleClassId = selectedClass?.id ?? "";
+  const paymentMethodId = selectedPayment?.id ?? "";
+  const blockedCar = (rental ? options.vehicleClasses : options.vehicleTypes).find((car) => !carAllowed(car));
+  const blockedPayment = options.paymentMethods.find((method) => !paymentAllowed(method));
+  const lateNightNote = (name: string) =>
+    lateNight && `${name} isn't available for late-night pickups (${windowText(lateNight.startsAt, lateNight.endsAt)}).`;
+
   // Live price: re-quote whenever a price-relevant field changes. Debounced, and a newer request
   // cancels the older one so a slow response can never overwrite a fresher price.
-  const { tripType, airportId, serviceRegionId, vehicleTypeId, vehicleClassId } = form;
-  const { paymentMethodId, pickupDate, pickupTime } = form;
+  const { tripType, airportId, serviceRegionId } = form;
+  const { pickupDate, pickupTime } = form;
   const addOnsKey = JSON.stringify(form.addOns);
   useEffect(() => {
     const rental = tripType === "other";
@@ -227,21 +262,21 @@ export default function ReservationForm({ options }: { options: ReservationOptio
               tripType: "airport",
               airportId: form.airportId,
               serviceRegionId: form.serviceRegionId,
-              vehicleTypeId: form.vehicleTypeId,
+              vehicleTypeId,
               direction: form.direction === "from-airport" ? "from_airport" : "to_airport",
               terminal: form.terminal.trim() || null,
               flightCode: form.hasFlightCode === "yes" ? form.flightCode.trim() || null : null,
             }
           : {
               tripType: "other",
-              vehicleClassId: form.vehicleClassId,
+              vehicleClassId,
               dropoffAddress: form.dropoffAddress,
               terminal: null,
               flightCode: null,
             };
       const saved = await createBooking({
         ...trip,
-        paymentMethodId: form.paymentMethodId,
+        paymentMethodId,
         pickupDate: form.pickupDate,
         pickupTime: form.pickupTime,
         addOns: Object.entries(form.addOns)
@@ -298,8 +333,6 @@ export default function ReservationForm({ options }: { options: ReservationOptio
 
   const airport = options.airports.find((a) => a.id === form.airportId);
   const region = options.serviceRegions.find((r) => r.id === form.serviceRegionId);
-  const selectedVehicle = options.vehicleTypes.find((v) => v.id === form.vehicleTypeId);
-  const selectedPayment = options.paymentMethods.find((p) => p.id === form.paymentMethodId);
   // Only areas with a route (an active fare) from the chosen airport can be priced.
   const areas = options.serviceRegions.filter((r) => r.airportIds.includes(form.airportId));
   const wards = areas.filter((r) => r.inside23Wards);
@@ -310,19 +343,29 @@ export default function ReservationForm({ options }: { options: ReservationOptio
       const regionStillServed = options.serviceRegions.some(
         (r) => r.id === prev.serviceRegionId && r.airportIds.includes(id),
       );
-      return { ...prev, airportId: id, serviceRegionId: regionStillServed ? prev.serviceRegionId : "" };
+      // A car type for the other airport becomes the same car for this one (Alphard 4.0 Haneda ⇄ Narita).
+      const vehicle = options.vehicleTypes.find((v) => v.id === prev.vehicleTypeId);
+      const vehicleTypeId =
+        !vehicle || forAirport(vehicle, id)
+          ? prev.vehicleTypeId
+          : (options.vehicleTypes.find((v) => v.vehicleClassId === vehicle.vehicleClassId && forAirport(v, id))?.id ?? "");
+      return {
+        ...prev,
+        airportId: id,
+        serviceRegionId: regionStillServed ? prev.serviceRegionId : "",
+        vehicleTypeId,
+      };
     });
   }
-  const rental = form.tripType === "other";
   const fromAirport = form.direction === "from-airport";
   const terminalLabel = fromAirport ? "Arrival terminal" : "Departure terminal";
   const luggageSummary = luggageText(form.luggage);
   const flightCode = !rental && form.hasFlightCode === "yes" ? form.flightCode.trim() : "";
   const airportWithTerminal = [airport?.name, form.terminal.trim()].filter(Boolean).join(", ");
-  const selectedClass = options.vehicleClasses.find((c) => c.id === form.vehicleClassId);
-  const hoursText = (hours: number) => `${hours} ${hours === 1 ? "hour" : "hours"}`;
-  // Pets need longer at the airport (quarantine, customs); otherwise the standard 1–1.5 h after landing.
-  const pickupHint = rental ? null : form.petInfo.trim() ? PET_PICKUP_TIME_HINT : fromAirport ? PICKUP_TIME_HINT : null;
+  // Pets need longer at the airport (quarantine, customs). That advice sits under Pet information (UAT
+  // feedback 4) and replaces the standard 1–1.5 h after landing, so the two hints never disagree.
+  const petHint = !rental && fromAirport && form.petInfo.trim() !== "";
+  const pickupHint = !rental && fromAirport && !petHint ? PICKUP_TIME_HINT : null;
   // What the confirmation and the ticket show for each end of the trip.
   const pickupPlace = rental ? form.address : fromAirport ? airportWithTerminal : form.address;
   const dropoffPlace = rental ? form.dropoffAddress : fromAirport ? form.address : airportWithTerminal;
@@ -481,12 +524,6 @@ export default function ReservationForm({ options }: { options: ReservationOptio
                 <dt>Route</dt>
                 <dd>{routeLabel}</dd>
               </div>
-              {rental && (
-                <div>
-                  <dt>Car rental</dt>
-                  <dd>{hoursText(RENTAL_HOURS)}</dd>
-                </div>
-              )}
               <div className="wide">
                 <dt>{!rental && fromAirport ? "Pick-up point" : "Pick-up address"}</dt>
                 <dd>{pickupPlace}</dd>
@@ -886,8 +923,10 @@ export default function ReservationForm({ options }: { options: ReservationOptio
                       <input
                         type="radio"
                         name="vehicleType"
+                        required
                         id={`vc-${vehicleClass.code}`}
-                        checked={form.vehicleClassId === vehicleClass.id}
+                        checked={vehicleClassId === vehicleClass.id}
+                        disabled={!carAllowed(vehicleClass)}
                         onChange={() => update("vehicleClassId", vehicleClass.id)}
                       />
                       <label htmlFor={`vc-${vehicleClass.code}`}>
@@ -903,8 +942,10 @@ export default function ReservationForm({ options }: { options: ReservationOptio
                       <input
                         type="radio"
                         name="vehicleType"
+                        required
                         id={`vt-${vehicle.code}`}
-                        checked={form.vehicleTypeId === vehicle.id}
+                        checked={vehicleTypeId === vehicle.id}
+                        disabled={!forAirport(vehicle, form.airportId) || !carAllowed(vehicle)}
                         onChange={() => update("vehicleTypeId", vehicle.id)}
                       />
                       <label htmlFor={`vt-${vehicle.code}`}>
@@ -916,6 +957,7 @@ export default function ReservationForm({ options }: { options: ReservationOptio
                   );
                 })}
               </div>
+              {blockedCar && <p className="field-hint">{lateNightNote(blockedCar.name)}</p>}
             </div>
 
             <div className="field" style={{ marginTop: 22 }}>
@@ -928,14 +970,17 @@ export default function ReservationForm({ options }: { options: ReservationOptio
                     <input
                       type="radio"
                       name="paymentMethod"
+                      required
                       id={`pm-${method.code}`}
-                      checked={form.paymentMethodId === method.id}
+                      checked={paymentMethodId === method.id}
+                      disabled={!paymentAllowed(method)}
                       onChange={() => update("paymentMethodId", method.id)}
                     />
                     <label htmlFor={`pm-${method.code}`}>{paymentLabel(method)}</label>
                   </div>
                 ))}
               </div>
+              {blockedPayment && <p className="field-hint">{lateNightNote(blockedPayment.label)}</p>}
             </div>
           </section>
 
@@ -1081,6 +1126,7 @@ export default function ReservationForm({ options }: { options: ReservationOptio
                   value={form.petInfo}
                   onChange={(e) => update("petInfo", e.target.value)}
                 />
+                {petHint && <p className="field-hint">{PET_PICKUP_TIME_HINT}</p>}
               </div>
             </div>
           </section>
@@ -1140,7 +1186,7 @@ export default function ReservationForm({ options }: { options: ReservationOptio
         fullName={form.fullName}
         origin={rental ? placeName(form.address) || undefined : fromAirport ? airport?.name : region?.name}
         destination={rental ? placeName(form.dropoffAddress) || undefined : fromAirport ? region?.name : airport?.name}
-        rentalHours={rental ? RENTAL_HOURS : undefined}
+        rental={rental}
         pickupDate={form.pickupDate}
         pickupTime={form.pickupTime}
         hasFlightCode={form.hasFlightCode}

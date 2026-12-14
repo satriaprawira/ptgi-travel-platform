@@ -200,11 +200,11 @@ const PANEL_META: Record<PanelId, { title: string; description: string; action?:
   },
   routes: {
     title: "Route Pricing",
-    description: "Base fare for each airport and area (Standard car), from the service price list.",
+    description: "Base fare for each airport and area (Standard car), from the service price list. Before 10% consumption tax.",
   },
   surcharge: {
     title: "Surcharge",
-    description: "Additional costs added on top of the route fare, from the service price list.",
+    description: "Additional costs added on top of the route fare, from the service price list. Before 10% consumption tax.",
   },
   highseason: {
     title: "High-Season Rates",

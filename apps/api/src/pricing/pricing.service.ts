@@ -1,11 +1,17 @@
 import { Injectable, UnprocessableEntityException } from '@nestjs/common';
-import { RENTAL_HOURS } from '../bookings/hold.js';
 import { PaymentMethodsRepository } from '../payment-methods/payment-methods.repository.js';
 import { VehicleTypesRepository } from '../vehicle-types/vehicle-types.repository.js';
 import type { AddOnSelectionDto, CreateQuoteDto } from './dto/create-quote.dto.js';
 import type { CreateRentalQuoteDto } from './dto/create-rental-quote.dto.js';
 import { PricingRepository } from './pricing.repository.js';
-import { calculateQuote, calculateRentalQuote, tokyoInstant, type Quote, type QuoteInput } from './quote.js';
+import {
+  calculateQuote,
+  calculateRentalQuote,
+  lateNightProblem,
+  tokyoInstant,
+  type Quote,
+  type QuoteInput,
+} from './quote.js';
 
 @Injectable()
 export class PricingService {
@@ -15,14 +21,19 @@ export class PricingService {
     private readonly paymentMethods: PaymentMethodsRepository,
   ) {}
 
-  /** Prices a trip from the database; the client never sends amounts. `now` is injectable for tests. */
-  async quote(dto: CreateQuoteDto, now: Date = new Date()): Promise<Quote> {
+  /**
+   * Prices a trip from the database; the client never sends amounts. `now` is injectable for tests.
+   * `existingBooking` skips the rules on what a customer may choose (the car for the airport, no Standard
+   * car or cash late at night), so staff can still reprice any booking they move.
+   */
+  async quote(dto: CreateQuoteDto, now: Date = new Date(), { existingBooking = false } = {}): Promise<Quote> {
     const pickupAt = this.futurePickup(dto.pickupDate, dto.pickupTime, now);
 
-    const [fare, vehicle, payment, timeSurcharges, leadTimeSurcharges, selectedAddOns] = await Promise.all([
+    const [fare, vehicle, payment, lateNight, timeSurcharges, leadTimeSurcharges, selectedAddOns] = await Promise.all([
       this.pricing.findActiveFare(dto.airportId, dto.serviceRegionId),
       this.vehicleTypes.findOffered(dto.vehicleTypeId),
       this.paymentMethods.findActive(dto.paymentMethodId),
+      this.pricing.findLateNight(),
       this.pricing.listActiveTimeSurcharges(),
       this.pricing.listActiveLeadTimeSurcharges(),
       this.selectedAddOns(dto.addOns),
@@ -33,6 +44,13 @@ export class PricingService {
     // since gone into maintenance.
     if (!vehicle) throw new UnprocessableEntityException('This vehicle type is not available right now');
     if (!payment) throw new UnprocessableEntityException('paymentMethodId does not match an available payment method');
+    if (!existingBooking) {
+      if (vehicle.airportId !== null && vehicle.airportId !== dto.airportId) {
+        throw new UnprocessableEntityException(`${vehicle.label} isn't available for this airport. Please choose the car for your airport.`);
+      }
+      const problem = lateNightProblem({ pickupTime: dto.pickupTime, lateNight, car: vehicle, payment });
+      if (problem) throw new UnprocessableEntityException(problem);
+    }
 
     return calculateQuote({
       fare,
@@ -49,16 +67,18 @@ export class PricingService {
   /** Prices a car rental for an "Others" trip (FT-4): staff quote the rental; extras are priced here. */
   async quoteRental(dto: CreateRentalQuoteDto, now: Date = new Date()): Promise<Quote> {
     this.futurePickup(dto.pickupDate, dto.pickupTime, now);
-    const [vehicleClass, payment, selectedAddOns] = await Promise.all([
+    const [vehicleClass, payment, lateNight, selectedAddOns] = await Promise.all([
       this.vehicleTypes.findOfferedClass(dto.vehicleClassId),
       this.paymentMethods.findActive(dto.paymentMethodId),
+      this.pricing.findLateNight(),
       this.selectedAddOns(dto.addOns),
     ]);
     if (!vehicleClass) throw new UnprocessableEntityException('This car category is not available right now');
     if (!payment) throw new UnprocessableEntityException('paymentMethodId does not match an available payment method');
+    const problem = lateNightProblem({ pickupTime: dto.pickupTime, lateNight, car: vehicleClass, payment });
+    if (problem) throw new UnprocessableEntityException(problem);
     return calculateRentalQuote({
       vehicleName: vehicleClass.name,
-      hours: RENTAL_HOURS,
       payment: { label: payment.label, feeJpy: payment.feeJpy },
       addOns: selectedAddOns,
     });

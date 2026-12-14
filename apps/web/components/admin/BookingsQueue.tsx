@@ -544,9 +544,9 @@ export default function BookingsQueue({ title, description, showToast }: Props) 
               <div className={styles.field}>
                 <label htmlFor="booking-final-price">
                   {confirming.tripType === "other" ? (
-                    <>Rental price (¥), including extras — customer was shown &ldquo;price on request&rdquo;</>
+                    <>Rental price (¥), including extras and 10% tax — customer was shown &ldquo;price on request&rdquo;</>
                   ) : (
-                    <>Final price (¥) — customer was shown &ldquo;from {yen(confirming.totalJpy)}&rdquo;</>
+                    <>Final price (¥), including 10% tax — customer was shown &ldquo;from {yen(confirming.totalJpy)}&rdquo;</>
                   )}
                 </label>
                 <input
