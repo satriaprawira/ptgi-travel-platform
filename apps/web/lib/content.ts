@@ -2,6 +2,8 @@
 // Wording changes happen here only; the reservation form, its pop-ups, the T&C box and the site header and
 // footer all read from it.
 
+import { longDate } from "./api/format";
+
 export interface PolicySection {
   title: string;
   paragraphs: string[];
@@ -703,13 +705,27 @@ export interface Announcement {
   showUntil: string;
 }
 
-/** A notice at the top of the Fare and Policy page; null for none. */
-export const ANNOUNCEMENT: Announcement | null = {
-  title: "Announcement",
-  text: "Please be informed that for the period of December 18, 2026 – January 8, 2027, an additional 20% surcharge on our basic rates will apply due to the high season. Thank you for your kind understanding and cooperation.",
-  showFrom: "2026-12-15",
-  showUntil: "2027-01-08",
-};
+/**
+ * A one-off notice at the top of the Fare and Policy page; null for none. High seasons don't go here: they're
+ * announced from Admin → High-Season Rates (highSeasonAnnouncement below).
+ */
+export const ANNOUNCEMENT: Announcement | null = null;
+
+/**
+ * The notice for a high-season period that is On (UAT feedback 4): the client's sentence of 15 Dec 2026 with
+ * the period's dates and percentage. Fare and Policy shows it from the moment the period is saved until its
+ * last day.
+ */
+export function highSeasonAnnouncement(season: {
+  startsOn: string;
+  endsOn: string;
+  percent: number;
+}): Pick<Announcement, "title" | "text"> {
+  return {
+    title: "Announcement",
+    text: `Please be informed that for the period of ${longDate(season.startsOn)} – ${longDate(season.endsOn)}, an additional ${season.percent}% surcharge on our basic rates will apply due to the high season. Thank you for your kind understanding and cooperation.`,
+  };
+}
 
 /** Whether the announcement is due today, Japan time. */
 export function isAnnouncementShowing(announcement: Announcement | null, now = new Date()): announcement is Announcement {

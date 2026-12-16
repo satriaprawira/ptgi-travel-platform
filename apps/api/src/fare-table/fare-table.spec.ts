@@ -98,6 +98,7 @@ describe('buildFareTable', () => {
     leadTimeSurcharges: [{ label: 'Last-minute booking', withinHours: 24, amountJpy: 1000 }],
     addOns: [{ id: 'a1', code: 'baby-seat', label: 'Baby seat', priceJpy: 1000, freeQuantity: 1, maxQuantity: 3 }],
     paymentMethods: [{ id: 'p1', code: 'cash', kind: 'cash', label: 'Cash on arrival', description: null, feeJpy: 1000 }],
+    highSeasons: [{ name: 'New Year high season', startsOn: '2026-12-18', endsOn: '2027-01-08', percent: 20 }],
   };
 
   it('gives each airport its fare groups and leaves out airports without fares', () => {
@@ -110,11 +111,21 @@ describe('buildFareTable', () => {
     expect(table.airports[1].fareGroups).toEqual([{ priceJpy: 23000, minPriceJpy: null, regions: [{ code: 'ota', name: 'Ota' }] }]);
   });
 
-  it('passes the surcharges, extras, payment methods and capacities through unchanged', () => {
+  it('passes the surcharges, extras, payment methods, capacities and high seasons through unchanged', () => {
     const table = buildFareTable(rows);
     expect(Object.keys(table).sort()).toEqual(
-      ['addOns', 'airports', 'leadTimeSurcharges', 'paymentMethods', 'timeSurcharges', 'vehicleCharges', 'vehicleClasses'].sort(),
+      [
+        'addOns',
+        'airports',
+        'highSeasons',
+        'leadTimeSurcharges',
+        'paymentMethods',
+        'timeSurcharges',
+        'vehicleCharges',
+        'vehicleClasses',
+      ].sort(),
     );
+    expect(table.highSeasons).toBe(rows.highSeasons);
     expect(table.vehicleClasses).toBe(rows.vehicleClasses);
     expect(table.timeSurcharges).toBe(rows.timeSurcharges);
     expect(table.addOns).toBe(rows.addOns);

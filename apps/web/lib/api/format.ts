@@ -27,6 +27,27 @@ export function calendarDate(date: string): string {
   return `${day} ${MONTHS[month - 1]} ${year}`;
 }
 
+const MONTHS_LONG = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+/** "2026-12-18" → "December 18, 2026", as the client writes dates in notices. Nothing is converted. */
+export function longDate(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return `${MONTHS_LONG[month - 1]} ${day}, ${year}`;
+}
+
 /** The first part of an address: "Shibuya Stream Hotel, 3-21-3 Shibuya" → "Shibuya Stream Hotel". */
 export const placeName = (address: string) => address.split(",")[0].trim();
 

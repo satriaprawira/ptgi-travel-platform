@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service.js';
-import type { FareRow, VehicleClassCapacity } from './fare-table.js';
+import type { FareRow, HighSeasonNotice, VehicleClassCapacity } from './fare-table.js';
 
 const LIST_ACTIVE_FARES = `
   SELECT f.airport_id, r.code AS region_code, r.name AS region_name, f.price_jpy, f.min_price_jpy
@@ -22,6 +22,14 @@ const LIST_TYPE_CLASSES = `
   SELECT t.id, c.code AS class_code
   FROM vehicle_types t
   JOIN vehicle_classes c ON c.id = t.vehicle_class_id`;
+
+// High-season periods that are On and haven't ended (Tokyo date), soonest first. Dates as "YYYY-MM-DD" text:
+// pg would turn a `date` into a JS Date at the server's local midnight.
+const LIST_CURRENT_HIGH_SEASONS = `
+  SELECT name, to_char(starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(ends_on, 'YYYY-MM-DD') AS "endsOn", percent
+  FROM high_season_rates
+  WHERE is_active AND ends_on >= (now() AT TIME ZONE 'Asia/Tokyo')::date
+  ORDER BY starts_on, name`;
 
 @Injectable()
 export class FareTableRepository {
@@ -54,6 +62,12 @@ export class FareTableRepository {
       maxPassengers: row.max_passengers,
       maxSuitcases: row.max_suitcases,
     }));
+  }
+
+  /** The periods the Fare and Policy page announces (UAT feedback 4). */
+  async listCurrentHighSeasons(): Promise<HighSeasonNotice[]> {
+    const { rows } = await this.db.query<HighSeasonNotice>(LIST_CURRENT_HIGH_SEASONS);
+    return rows;
   }
 
   /** Vehicle type id → fleet class code. */

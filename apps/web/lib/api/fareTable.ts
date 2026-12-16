@@ -42,6 +42,17 @@ export interface LeadTimeSurcharge {
   amountJpy: number;
 }
 
+/** A high-season period that is On and hasn't ended: Fare and Policy announces it (UAT feedback 4). */
+export interface HighSeasonNotice {
+  name: string;
+  /** Tokyo date, "YYYY-MM-DD", included. */
+  startsOn: string;
+  /** Tokyo date, "YYYY-MM-DD", included. */
+  endsOn: string;
+  /** Percentage of the base fare, added before tax. */
+  percent: number;
+}
+
 export interface FareTable {
   airports: FareTableAirport[];
   vehicleClasses: VehicleClassCapacity[];
@@ -50,6 +61,8 @@ export interface FareTable {
   leadTimeSurcharges: LeadTimeSurcharge[];
   addOns: AddOn[];
   paymentMethods: PaymentMethod[];
+  /** Soonest first. */
+  highSeasons: HighSeasonNotice[];
 }
 
 export const getFareTable = () => apiRequest<FareTable>("/fare-table");
