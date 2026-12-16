@@ -42,6 +42,20 @@ export interface VehicleCharge {
   options: { code: string; variant: string | null; surchargeJpy: number | null }[];
 }
 
+/**
+ * A high-season period that is On and hasn't ended. The Fare and Policy page announces each one, from the
+ * moment it's saved until its last day (UAT feedback 4).
+ */
+export interface HighSeasonNotice {
+  name: string;
+  /** Tokyo date, "YYYY-MM-DD", included. */
+  startsOn: string;
+  /** Tokyo date, "YYYY-MM-DD", included. */
+  endsOn: string;
+  /** Percentage of the base fare, added before tax. */
+  percent: number;
+}
+
 export interface FareTable {
   airports: FareTableAirport[];
   vehicleClasses: VehicleClassCapacity[];
@@ -50,6 +64,8 @@ export interface FareTable {
   leadTimeSurcharges: LeadTimeSurcharge[];
   addOns: AddOn[];
   paymentMethods: PaymentMethod[];
+  /** Soonest first. */
+  highSeasons: HighSeasonNotice[];
 }
 
 export interface FareTableRows {
@@ -62,6 +78,7 @@ export interface FareTableRows {
   leadTimeSurcharges: LeadTimeSurcharge[];
   addOns: AddOn[];
   paymentMethods: PaymentMethod[];
+  highSeasons: HighSeasonNotice[];
 }
 
 /**
@@ -120,5 +137,6 @@ export function buildFareTable(rows: FareTableRows): FareTable {
     leadTimeSurcharges: rows.leadTimeSurcharges,
     addOns: rows.addOns,
     paymentMethods: rows.paymentMethods,
+    highSeasons: rows.highSeasons,
   };
 }

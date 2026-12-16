@@ -7,7 +7,8 @@ import { FareTableRepository } from './fare-table.repository.js';
 
 /**
  * Public: the current price list for the customer pages (Fare and Policy, Services, the About page's
- * fleet). Active rows only, and only the car types the reservation form offers.
+ * fleet). Active rows only, and only the car types the reservation form offers; plus the high-season
+ * periods that are On and haven't ended, which Fare and Policy announces.
  */
 @Controller('fare-table')
 export class FareTableController {
@@ -20,18 +21,29 @@ export class FareTableController {
 
   @Get()
   async get(): Promise<FareTable> {
-    const [airports, fares, offeredTypes, typeClasses, vehicleClasses, timeSurcharges, leadTimeSurcharges, addOns, paymentMethods] =
-      await Promise.all([
-        this.pricing.listAirports(),
-        this.fareTable.listActiveFares(),
-        this.vehicleTypes.listOffered(),
-        this.fareTable.mapTypeClasses(),
-        this.fareTable.listAvailableClasses(),
-        this.pricing.listActiveTimeSurcharges(),
-        this.pricing.listActiveLeadTimeSurcharges(),
-        this.pricing.listActiveAddOns(),
-        this.paymentMethods.listActive(),
-      ]);
+    const [
+      airports,
+      fares,
+      offeredTypes,
+      typeClasses,
+      vehicleClasses,
+      timeSurcharges,
+      leadTimeSurcharges,
+      addOns,
+      paymentMethods,
+      highSeasons,
+    ] = await Promise.all([
+      this.pricing.listAirports(),
+      this.fareTable.listActiveFares(),
+      this.vehicleTypes.listOffered(),
+      this.fareTable.mapTypeClasses(),
+      this.fareTable.listAvailableClasses(),
+      this.pricing.listActiveTimeSurcharges(),
+      this.pricing.listActiveLeadTimeSurcharges(),
+      this.pricing.listActiveAddOns(),
+      this.paymentMethods.listActive(),
+      this.fareTable.listCurrentHighSeasons(),
+    ]);
 
     const vehicleTypes = offeredTypes.flatMap((type) => {
       const classCode = typeClasses.get(type.id);
@@ -47,6 +59,7 @@ export class FareTableController {
       leadTimeSurcharges,
       addOns,
       paymentMethods,
+      highSeasons,
     });
   }
 }

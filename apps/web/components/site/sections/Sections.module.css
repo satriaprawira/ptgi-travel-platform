@@ -945,6 +945,10 @@
   border-radius: 18px;
   background: #fff8dc;
 }
+/* Two announcements at once (e.g. two high-season periods): keep them together. */
+.notice + .notice {
+  margin-top: -28px;
+}
 .notice .iconTile {
   background: #ffeeb0;
   color: #8a6400;

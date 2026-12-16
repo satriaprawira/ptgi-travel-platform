@@ -294,7 +294,8 @@ export default function HighSeasonRates({ title, description, showToast, canEdit
           <span>
             A trip picked up on 20 Dec gets the 20% on its base fare even if it was booked in November. Saved bookings
             keep the price they were booked at. Car rentals aren&apos;t affected: staff quote them, season included. Two
-            periods that are On can&apos;t share a day.
+            periods that are On can&apos;t share a day. The Fare and Policy page announces each period that is On until it
+            ends.
           </span>
         </p>
       )}

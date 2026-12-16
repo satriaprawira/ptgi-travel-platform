@@ -12,13 +12,14 @@ import {
   QUOTATION_HREF,
   TERMS,
   WHATSAPP_URL,
+  highSeasonAnnouncement,
   isAnnouncementShowing,
 } from "@/lib/content";
 import { addOnShortText, chargeLines, priceExample } from "@/lib/priceText";
 import { pageMetadata } from "@/lib/seo";
 
-// Rendered per request: prices come from the API (staff edit them in admin), and the announcement shows
-// only between its dates.
+// Rendered per request: prices and high-season periods come from the API (staff edit them in admin), and
+// the announcements show only between their dates.
 export const dynamic = "force-dynamic";
 
 export const metadata = pageMetadata({
@@ -142,26 +143,36 @@ function LateArrival() {
   );
 }
 
+function Notice({ title, text }: { title: string; text: string }) {
+  return (
+    <div className={styles.notice} role="note">
+      <div className={styles.iconTile}>
+        <Icon name="megaphone" />
+      </div>
+      <div>
+        <p className={styles.noticeTitle}>{title}</p>
+        <p>{text}</p>
+      </div>
+    </div>
+  );
+}
+
 export default async function FareAndPolicyPage() {
   const table = await loadFareTable();
-  const announcement = isAnnouncementShowing(ANNOUNCEMENT) ? ANNOUNCEMENT : null;
+  // A one-off announcement, then one per high-season period that is On and hasn't ended (UAT feedback 4).
+  const notices = [
+    ...(isAnnouncementShowing(ANNOUNCEMENT) ? [ANNOUNCEMENT] : []),
+    ...(table?.highSeasons ?? []).map(highSeasonAnnouncement),
+  ];
 
   return (
     <main className={styles.page}>
       <section className={styles.pageHead} aria-labelledby="fare-title">
         <div className={styles.wrap}>
-          {/* 1. Announcement */}
-          {announcement && (
-            <div className={styles.notice} role="note">
-              <div className={styles.iconTile}>
-                <Icon name="megaphone" />
-              </div>
-              <div>
-                <p className={styles.noticeTitle}>{announcement.title}</p>
-                <p>{announcement.text}</p>
-              </div>
-            </div>
-          )}
+          {/* 1. Announcements */}
+          {notices.map((notice) => (
+            <Notice key={notice.text} title={notice.title} text={notice.text} />
+          ))}
           <p className={styles.eyebrow}>{FARE_PAGE.eyebrow}</p>
           <h1 className={`${styles.h1} ${styles.pageTitle}`} id="fare-title">
             {FARE_PAGE.title}
