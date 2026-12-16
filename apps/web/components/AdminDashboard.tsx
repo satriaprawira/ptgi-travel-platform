@@ -11,12 +11,13 @@ import AvailabilityCalendar from "./admin/AvailabilityCalendar";
 import BookingsQueue from "./admin/BookingsQueue";
 import ChangePasswordModal from "./admin/ChangePasswordModal";
 import DriverManagement from "./admin/DriverManagement";
+import HighSeasonRates from "./admin/HighSeasonRates";
 import RoutePricing from "./admin/RoutePricing";
 import SurchargeEditor from "./admin/SurchargeEditor";
 import UserManagement from "./admin/UserManagement";
 import VehicleManagement from "./admin/VehicleManagement";
-import { PanelHead, badgeClass } from "./admin/ui";
-import { highSeasonRows, modalForms, notificationTemplates, type ModalKind } from "@/lib/adminData";
+import { PanelHead } from "./admin/ui";
+import { modalForms, notificationTemplates, type ModalKind } from "@/lib/adminData";
 
 type PanelId =
   | "bookings"
@@ -208,8 +209,8 @@ const PANEL_META: Record<PanelId, { title: string; description: string; action?:
   },
   highseason: {
     title: "High-Season Rates",
-    description: "Date-range rate adjustments for peak travel periods.",
-    action: { label: "+ Add Period", kind: "highseason" },
+    description:
+      "Periods when airport trips cost more. For pickups between the dates (both included), the percentage of the route's base fare is added before the 10% tax. Route prices don't change.",
   },
   notifications: {
     title: "Notification Templates",
@@ -229,6 +230,7 @@ const LIVE_PANELS: ReadonlySet<PanelId> = new Set([
   "vehicles",
   "routes",
   "surcharge",
+  "highseason",
   "users",
 ]);
 
@@ -461,38 +463,7 @@ export default function AdminDashboard() {
             )}
 
             {activePanel === "highseason" && (
-              <div className={styles.card}>
-                <div className={styles.tableWrap}>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Period</th>
-                        <th>Dates</th>
-                        <th>Rate adjustment</th>
-                        <th></th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {highSeasonRows.map((row) => (
-                        <tr key={row.period}>
-                          <td>{row.period}</td>
-                          <td>{row.dates}</td>
-                          <td>
-                            <span className={badgeClass("accent")}>{row.adjustment}</span>
-                          </td>
-                          <td>
-                            <div className={styles.rowActions}>
-                              <button className={styles.iconBtn} onClick={() => setModalKind("highseason")}>
-                                Edit
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
+              <HighSeasonRates title={meta.title} description={meta.description} showToast={showToast} canEdit={isAdmin} />
             )}
 
             {activePanel === "notifications" && (

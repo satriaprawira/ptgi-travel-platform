@@ -2,8 +2,11 @@
  * Trip price calculation (design doc section 5.4). Pure: no database, no clock, no framework,
  * so every rule here is unit-tested in quote.spec.ts. PricingService loads the rows and calls it.
  *
- * subtotal = base fare + vehicle surcharge + pickup-time surcharge + last-minute fee + add-ons + payment fee
+ * subtotal = base fare + high season + vehicle surcharge + pickup-time surcharge + last-minute fee + add-ons
+ *            + payment fee
  * price    = subtotal + 10% consumption tax (UAT feedback 4): every amount in the database is before tax.
+ * High season (UAT feedback 4, item 9): in a period that is On, a line under the base fare adds the period's
+ * percentage of the base fare alone. The route's fare and the other lines stay as they are; the tax covers it.
  * A NULL amount ("will be adjusted" / "please inquire") makes the whole quote "quote required".
  * A car rental (FT-4, "Others" trips) is always quoted by staff; only its extras are priced here, and
  * staff's quoted price already includes the tax.
@@ -12,11 +15,14 @@
 /** Japan's consumption tax, added to an airport trip's price. */
 export const CONSUMPTION_TAX_PERCENT = 10;
 
+/** `percent`% of an amount, fractions of a yen dropped. */
+const percentOf = (amountJpy: number, percent: number) => Math.floor((amountJpy * percent) / 100);
+
 /** The tax on a before-tax amount, fractions of a yen dropped. */
-export const consumptionTax = (amountJpy: number) => Math.floor((amountJpy * CONSUMPTION_TAX_PERCENT) / 100);
+export const consumptionTax = (amountJpy: number) => percentOf(amountJpy, CONSUMPTION_TAX_PERCENT);
 
 export interface QuoteLine {
-  code: 'base-fare' | 'vehicle' | 'pickup-time' | 'lead-time' | 'add-on' | 'payment' | 'rental' | 'tax';
+  code: 'base-fare' | 'vehicle' | 'pickup-time' | 'lead-time' | 'add-on' | 'payment' | 'rental' | 'tax' | 'high-season';
   label: string;
   /** null = staff will quote this part. */
   amountJpy: number | null;
@@ -42,6 +48,24 @@ export interface QuoteInput {
   timeSurcharges: { label: string; startsAt: string; endsAt: string; amountJpy: number }[];
   leadTimeSurcharges: { label: string; withinHours: number; amountJpy: number }[];
   addOns: { label: string; priceJpy: number; freeQuantity: number; quantity: number }[];
+  /** The high-season period the pickup date falls in (see highSeasonOn), or null. */
+  highSeason: { name: string; percent: number } | null;
+}
+
+/** A high-season period that is On. Dates are Tokyo calendar days ("YYYY-MM-DD"), both included. */
+export interface HighSeason {
+  name: string;
+  percent: number;
+  startsOn: string;
+  endsOn: string;
+}
+
+/**
+ * The period a pickup on this Tokyo date ("YYYY-MM-DD") falls in, or null. Periods that are On never
+ * overlap (a database constraint), so at most one matches. The day the customer books doesn't matter.
+ */
+export function highSeasonOn(pickupDate: string, seasons: HighSeason[]): HighSeason | null {
+  return seasons.find((season) => season.startsOn <= pickupDate && pickupDate <= season.endsOn) ?? null;
 }
 
 export interface RentalQuoteInput {
@@ -106,6 +130,7 @@ export function calculateQuote(input: QuoteInput): Quote {
     amountJpy: fare.priceJpy,
     ...(fare.priceJpy === null && fare.minPriceJpy !== null ? { minAmountJpy: fare.minPriceJpy } : {}),
   });
+  if (input.highSeason) lines.push(seasonLine(input.highSeason, fare));
 
   if (input.vehicle.surchargeJpy !== 0) {
     lines.push({ code: 'vehicle', label: input.vehicle.label, amountJpy: input.vehicle.surchargeJpy });
@@ -137,9 +162,9 @@ export function calculateQuote(input: QuoteInput): Quote {
 
 /**
  * A car rental for an "Others" trip: the rental itself is quoted by staff, so the quote is always
- * "quote required"; extras and the payment fee are priced as for an airport transfer. No tax line:
- * staff quote the final price, tax included. The label leaves out the rental hours (UAT feedback 4):
- * customers don't need them, and staff see them in Admin.
+ * "quote required"; extras and the payment fee are priced as for an airport transfer. No tax or
+ * high-season line: staff quote the final price, tax and season included. The label leaves out the rental
+ * hours (UAT feedback 4): customers don't need them, and staff see them in Admin.
  */
 export function calculateRentalQuote(input: RentalQuoteInput): Quote {
   const lines: QuoteLine[] = [
@@ -173,8 +198,21 @@ function paymentLines(payment: QuoteInput['payment']): QuoteLine[] {
 }
 
 /**
- * 10% of everything above it. When part of the price is still to be quoted, the tax is unknown too and,
- * like the other lines, shows the lowest it can be ("from ¥N").
+ * The period's percentage of the route's base fare alone: surcharges, extras and fees don't count. When the
+ * fare is quoted on request, this line is unknown too and shows the lowest it can be ("from ¥N").
+ */
+function seasonLine(season: { name: string; percent: number }, fare: QuoteInput['fare']): QuoteLine {
+  const label = `${season.name} +${season.percent}%`;
+  if (fare.priceJpy !== null) {
+    return { code: 'high-season', label, amountJpy: percentOf(fare.priceJpy, season.percent) };
+  }
+  const minimum = fare.minPriceJpy === null ? 0 : percentOf(fare.minPriceJpy, season.percent);
+  return { code: 'high-season', label, amountJpy: null, ...(minimum > 0 ? { minAmountJpy: minimum } : {}) };
+}
+
+/**
+ * 10% of everything above it, the high season included. When part of the price is still to be quoted, the
+ * tax is unknown too and, like the other lines, shows the lowest it can be ("from ¥N").
  */
 function taxLine(lines: QuoteLine[]): QuoteLine {
   const label = `Tax ${CONSUMPTION_TAX_PERCENT}%`;

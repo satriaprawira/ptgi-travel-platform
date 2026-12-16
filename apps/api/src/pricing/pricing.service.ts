@@ -7,6 +7,7 @@ import { PricingRepository } from './pricing.repository.js';
 import {
   calculateQuote,
   calculateRentalQuote,
+  highSeasonOn,
   lateNightProblem,
   tokyoInstant,
   type Quote,
@@ -29,15 +30,17 @@ export class PricingService {
   async quote(dto: CreateQuoteDto, now: Date = new Date(), { existingBooking = false } = {}): Promise<Quote> {
     const pickupAt = this.futurePickup(dto.pickupDate, dto.pickupTime, now);
 
-    const [fare, vehicle, payment, lateNight, timeSurcharges, leadTimeSurcharges, selectedAddOns] = await Promise.all([
-      this.pricing.findActiveFare(dto.airportId, dto.serviceRegionId),
-      this.vehicleTypes.findOffered(dto.vehicleTypeId),
-      this.paymentMethods.findActive(dto.paymentMethodId),
-      this.pricing.findLateNight(),
-      this.pricing.listActiveTimeSurcharges(),
-      this.pricing.listActiveLeadTimeSurcharges(),
-      this.selectedAddOns(dto.addOns),
-    ]);
+    const [fare, vehicle, payment, lateNight, timeSurcharges, leadTimeSurcharges, highSeasons, selectedAddOns] =
+      await Promise.all([
+        this.pricing.findActiveFare(dto.airportId, dto.serviceRegionId),
+        this.vehicleTypes.findOffered(dto.vehicleTypeId),
+        this.paymentMethods.findActive(dto.paymentMethodId),
+        this.pricing.findLateNight(),
+        this.pricing.listActiveTimeSurcharges(),
+        this.pricing.listActiveLeadTimeSurcharges(),
+        this.pricing.listActiveHighSeasons(),
+        this.selectedAddOns(dto.addOns),
+      ]);
 
     if (!fare) throw new UnprocessableEntityException('There is no fare for this airport and area');
     // Also covers a type that was offered when the form loaded but whose last Available vehicle has
@@ -61,6 +64,7 @@ export class PricingService {
       timeSurcharges,
       leadTimeSurcharges,
       addOns: selectedAddOns,
+      highSeason: highSeasonOn(dto.pickupDate, highSeasons),
     });
   }
 

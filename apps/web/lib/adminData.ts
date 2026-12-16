@@ -4,19 +4,8 @@ export type BadgeVariant = "indigo" | "accent" | "success" | "muted";
 // components/admin/BookingsQueue.tsx, AvailabilityCalendar.tsx.
 
 // Live data now, see lib/api/ and components/admin/: drivers and vehicles (fleet.ts),
-// route pricing (fares.ts), surcharges (surcharges.ts) and users (users.ts).
-
-export interface HighSeasonRow {
-  period: string;
-  dates: string;
-  adjustment: string;
-}
-
-export const highSeasonRows: HighSeasonRow[] = [
-  { period: "New Year Peak", dates: "28 Dec – 05 Jan", adjustment: "+20%" },
-  { period: "Golden Week", dates: "29 Apr – 06 May", adjustment: "+15%" },
-  { period: "Obon", dates: "13 Aug – 16 Aug", adjustment: "+15%" },
-];
+// route pricing (fares.ts), surcharges (surcharges.ts), high-season rates (highSeasonRates.ts) and
+// users (users.ts).
 
 export interface NotificationTemplate {
   id: string;
@@ -50,7 +39,7 @@ export const notificationTemplates: NotificationTemplate[] = [
   },
 ];
 
-export type ModalKind = "highseason" | "template";
+export type ModalKind = "template";
 
 export type ModalField =
   | { type: "text" | "date"; label: string; placeholder?: string }
@@ -63,17 +52,6 @@ export interface ModalFormConfig {
 }
 
 export const modalForms: Record<ModalKind, ModalFormConfig> = {
-  highseason: {
-    title: "Add High-Season Period",
-    rows: [
-      { type: "text", label: "Period name", placeholder: "e.g. Cherry Blossom Week" },
-      [
-        { type: "date", label: "Start date" },
-        { type: "date", label: "End date" },
-      ],
-      { type: "text", label: "Rate adjustment (%)", placeholder: "e.g. 15" },
-    ],
-  },
   template: {
     title: "Add Notification Template",
     rows: [
