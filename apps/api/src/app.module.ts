@@ -8,6 +8,7 @@ import { DriversModule } from './drivers/drivers.module.js';
 import { FareTableModule } from './fare-table/fare-table.module.js';
 import { FaresModule } from './fares/fares.module.js';
 import { HealthModule } from './health/health.module.js';
+import { HighSeasonRatesModule } from './high-season-rates/high-season-rates.module.js';
 import { PricingModule } from './pricing/pricing.module.js';
 import { ReservationOptionsModule } from './reservation-options/reservation-options.module.js';
 import { SettingsModule } from './settings/settings.module.js';
@@ -32,6 +33,7 @@ import { VehiclesModule } from './vehicles/vehicles.module.js';
     DriversModule,
     FaresModule,
     SurchargesModule,
+    HighSeasonRatesModule,
     SettingsModule,
   ],
 })

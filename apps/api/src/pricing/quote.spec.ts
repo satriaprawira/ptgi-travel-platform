@@ -3,10 +3,12 @@ import {
   calculateQuote,
   calculateRentalQuote,
   consumptionTax,
+  highSeasonOn,
   isInTimeWindow,
   lateNightProblem,
   tokyoInstant,
   windowText,
+  type HighSeason,
   type QuoteInput,
   type RentalQuoteInput,
 } from './quote.js';
@@ -29,9 +31,13 @@ function input(overrides: Partial<QuoteInput> = {}): QuoteInput {
     timeSurcharges: TIME_SURCHARGES,
     leadTimeSurcharges: LAST_MINUTE,
     addOns: [],
+    highSeason: null,
     ...overrides,
   };
 }
+
+// The period seeded by the create-high-season-rates migration.
+const NEW_YEAR = { name: 'New Year high season', percent: 20 };
 
 describe('calculateQuote', () => {
   it('prices a plain daytime Standard-car trip at the base fare plus 10% consumption tax', () => {
@@ -133,6 +139,116 @@ describe('calculateQuote', () => {
   });
 });
 
+describe('calculateQuote in a high-season period (UAT feedback 4, item 9)', () => {
+  it('adds the percentage of the base fare under it, then taxes both', () => {
+    const quote = calculateQuote(input({ highSeason: NEW_YEAR }));
+    expect(quote.lines).toEqual([
+      { code: 'base-fare', label: 'Base fare · Haneda Airport ⇄ Shibuya', amountJpy: 11000 },
+      { code: 'high-season', label: 'New Year high season +20%', amountJpy: 2200 },
+      { code: 'tax', label: 'Tax 10%', amountJpy: 1320 }, // 10% of 13,200
+    ]);
+    expect(quote.totalJpy).toBe(14520);
+    expect(quote.quoteRequired).toBe(false);
+  });
+
+  it('takes the percentage of the base fare alone, leaving the surcharges as they are', () => {
+    const trip = {
+      vehicle: { label: 'Grand Cabin (outside 23 wards)', surchargeJpy: 5000 },
+      payment: { label: 'Credit card', feeJpy: 0 },
+      pickupTime: '22:30',
+      hoursUntilPickup: 5,
+      addOns: [{ label: 'Baby seat', priceJpy: 1000, freeQuantity: 1, quantity: 2 }],
+    };
+    const normal = calculateQuote(input(trip));
+    const season = calculateQuote(input({ ...trip, highSeason: NEW_YEAR }));
+    const withoutSeasonOrTax = (lines: typeof normal.lines) =>
+      lines.filter((line) => line.code !== 'high-season' && line.code !== 'tax');
+    expect(withoutSeasonOrTax(season.lines)).toEqual(withoutSeasonOrTax(normal.lines));
+    // 20% of the 11,000 fare only; 11,000 + 2,200 + 5,000 + 2,000 + 1,000 + 1,000 = 22,200, taxed 2,220.
+    expect(season.lines[1]).toEqual({ code: 'high-season', label: 'New Year high season +20%', amountJpy: 2200 });
+    expect(season.lines.at(-1)).toEqual({ code: 'tax', label: 'Tax 10%', amountJpy: 2220 });
+    expect(season.totalJpy).toBe(24420);
+    expect(normal.totalJpy).toBe(22000);
+  });
+
+  it('drops fractions of a yen', () => {
+    const quote = calculateQuote(
+      input({
+        fare: { airportName: 'Haneda Airport', regionName: 'Shibuya', priceJpy: 11055, minPriceJpy: null },
+        highSeason: { name: 'Golden Week', percent: 15 },
+      }),
+    );
+    // 15% of 11,055 = 1,658.25; tax on 12,713 = 1,271.3.
+    expect(quote.lines[1]).toEqual({ code: 'high-season', label: 'Golden Week +15%', amountJpy: 1658 });
+    expect(quote.lines.at(-1)).toEqual({ code: 'tax', label: 'Tax 10%', amountJpy: 1271 });
+    expect(quote.totalJpy).toBe(13984);
+  });
+
+  it('shows "from" on a quote-on-request fare, from its "from" price', () => {
+    const quote = calculateQuote(
+      input({
+        fare: { airportName: 'Narita Airport', regionName: 'Other area', priceJpy: null, minPriceJpy: 23000 },
+        vehicle: { label: 'Medium car', surchargeJpy: 1000 },
+        highSeason: NEW_YEAR,
+      }),
+    );
+    expect(quote.lines[1]).toEqual({
+      code: 'high-season',
+      label: 'New Year high season +20%',
+      amountJpy: null,
+      minAmountJpy: 4600, // 20% of 23,000; the Medium car's 1,000 doesn't count
+    });
+    expect(quote.lines.at(-1)).toEqual({ code: 'tax', label: 'Tax 10%', amountJpy: null, minAmountJpy: 2860 });
+    expect(quote.quoteRequired).toBe(true);
+    expect(quote.totalJpy).toBe(31460);
+  });
+
+  it('prices the season when only another part is quoted on request', () => {
+    const quote = calculateQuote(
+      input({ vehicle: { label: 'Bus (please inquire)', surchargeJpy: null }, highSeason: NEW_YEAR }),
+    );
+    expect(quote.lines[1]).toEqual({ code: 'high-season', label: 'New Year high season +20%', amountJpy: 2200 });
+    expect(quote.lines.at(-1)).toEqual({ code: 'tax', label: 'Tax 10%', amountJpy: null, minAmountJpy: 1320 });
+    expect(quote.quoteRequired).toBe(true);
+    expect(quote.totalJpy).toBe(14520);
+  });
+
+  it('gives the season no minimum when the fare has no "from" price', () => {
+    const quote = calculateQuote(
+      input({
+        fare: { airportName: 'Narita Airport', regionName: 'Other area', priceJpy: null, minPriceJpy: null },
+        highSeason: NEW_YEAR,
+      }),
+    );
+    expect(quote.lines[1]).toEqual({ code: 'high-season', label: 'New Year high season +20%', amountJpy: null });
+    expect(quote.totalJpy).toBe(0);
+  });
+});
+
+describe('highSeasonOn', () => {
+  const seasons: HighSeason[] = [
+    { name: 'New Year high season', percent: 20, startsOn: '2026-12-18', endsOn: '2027-01-08' },
+    { name: 'Golden Week', percent: 15, startsOn: '2027-04-29', endsOn: '2027-05-05' },
+  ];
+
+  it.each([
+    ['2026-12-17', null],
+    ['2026-12-18', 'New Year high season'],
+    ['2026-12-31', 'New Year high season'],
+    ['2027-01-01', 'New Year high season'],
+    ['2027-01-08', 'New Year high season'],
+    ['2027-01-09', null],
+    ['2027-04-29', 'Golden Week'],
+    ['2027-05-06', null],
+  ])('a pickup on %s is in %s', (date, name) => {
+    expect(highSeasonOn(date, seasons)?.name ?? null).toBe(name);
+  });
+
+  it('finds nothing when no period is On', () => {
+    expect(highSeasonOn('2026-12-25', [])).toBeNull();
+  });
+});
+
 describe('isInTimeWindow', () => {
   const cases: [string, string | null][] = [
     ['05:59', 'Late night'],
@@ -222,7 +338,7 @@ describe('calculateRentalQuote (FT-4, "Others" trips)', () => {
       ...overrides,
     });
 
-  it('is always quoted by staff: the rental line has no amount and no hours, and there is no tax line', () => {
+  it('is always quoted by staff: the rental line has no amount and no hours, and no tax or season line', () => {
     const quote = rental();
     expect(quote.quoteRequired).toBe(true);
     expect(quote.lines).toEqual([{ code: 'rental', label: 'Car rental · Alphard 4.0', amountJpy: null }]);

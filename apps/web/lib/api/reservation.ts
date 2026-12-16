@@ -86,7 +86,16 @@ export interface QuoteRequest {
 }
 
 export interface QuoteLine {
-  code: "base-fare" | "vehicle" | "pickup-time" | "lead-time" | "add-on" | "payment" | "rental" | "tax";
+  code:
+    | "base-fare"
+    | "high-season"
+    | "vehicle"
+    | "pickup-time"
+    | "lead-time"
+    | "add-on"
+    | "payment"
+    | "rental"
+    | "tax";
   label: string;
   /** null = staff will quote this part. */
   amountJpy: number | null;

@@ -21,6 +21,12 @@ export function tripDateTime(date: string, time: string): string {
   return `${day} ${MONTHS[month - 1]} · ${time}`;
 }
 
+/** "2026-12-18" → "18 Dec 2026". The date is a Tokyo calendar day, so nothing is converted. */
+export function calendarDate(date: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  return `${day} ${MONTHS[month - 1]} ${year}`;
+}
+
 /** The first part of an address: "Shibuya Stream Hotel, 3-21-3 Shibuya" → "Shibuya Stream Hotel". */
 export const placeName = (address: string) => address.split(",")[0].trim();
 

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service.js';
+import type { HighSeason } from './quote.js';
 
 export interface Airport {
   id: string;
@@ -93,6 +94,12 @@ const FIND_LATE_NIGHT = `
   FROM time_surcharges
   WHERE code = 'late-night' AND is_active`;
 
+// Dates as "YYYY-MM-DD" text: pg would turn a `date` into a JS Date at the server's local midnight.
+const LIST_ACTIVE_HIGH_SEASONS = `
+  SELECT name, percent, to_char(starts_on, 'YYYY-MM-DD') AS "startsOn", to_char(ends_on, 'YYYY-MM-DD') AS "endsOn"
+  FROM high_season_rates
+  WHERE is_active`;
+
 const LIST_ACTIVE_LEAD_TIME_SURCHARGES = `
   SELECT label, within_hours, amount_jpy
   FROM lead_time_surcharges
@@ -167,6 +174,12 @@ export class PricingRepository {
   async findLateNight(): Promise<TimeWindow | null> {
     const { rows } = await this.db.query<TimeWindow>(FIND_LATE_NIGHT);
     return rows[0] ?? null;
+  }
+
+  /** High-season periods that are On; highSeasonOn picks the one a pickup date falls in. */
+  async listActiveHighSeasons(): Promise<HighSeason[]> {
+    const { rows } = await this.db.query<HighSeason>(LIST_ACTIVE_HIGH_SEASONS);
+    return rows;
   }
 
   async listActiveLeadTimeSurcharges(): Promise<LeadTimeSurcharge[]> {
